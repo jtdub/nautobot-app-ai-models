@@ -37,10 +37,10 @@ _JSON_TYPES = {
 class RegisteredTool:  # pylint: disable=too-few-public-methods
     """One callable a consuming app offered, and everything the registry knows about it."""
 
-    __slots__ = ["argument_schema", "callable", "description", "module", "name", "qualname", "writable"]
+    __slots__ = ["argument_schema", "callable", "description", "module", "name", "qualname", "takes_user", "writable"]
 
     def __init__(  # pylint: disable=too-many-arguments
-        self, *, name, description, callable_, argument_schema, module, qualname, writable
+        self, *, name, description, callable_, argument_schema, module, qualname, writable, takes_user=False
     ):
         """Hold what registration worked out.
 
@@ -54,6 +54,7 @@ class RegisteredTool:  # pylint: disable=too-few-public-methods
             qualname: The function's qualified name, which with the module identifies it across a
                 reload.
             writable: Whether calling it changes something.
+            takes_user: Whether the build gives the callable its user as the keyword `user`.
         """
         self.name = name
         self.description = description
@@ -62,6 +63,7 @@ class RegisteredTool:  # pylint: disable=too-few-public-methods
         self.module = module
         self.qualname = qualname
         self.writable = writable
+        self.takes_user = takes_user
 
     def __repr__(self):
         """Represent the tool by its name and whether it writes."""
@@ -100,7 +102,7 @@ class RegisteredTool:  # pylint: disable=too-few-public-methods
         )
 
 
-def register_ai_tool(function=None, *, name=None, description=None, writable=None):
+def register_ai_tool(function=None, *, name=None, description=None, writable=None, takes_user=False):
     """Register one callable as a tool an agent may be given.
 
     Use it bare or with arguments::
@@ -117,13 +119,16 @@ def register_ai_tool(function=None, *, name=None, description=None, writable=Non
         name: Overrides the function's name.
         description: Overrides the function's docstring.
         writable: Whether a call to this changes something. Required.
+        takes_user: Give the callable the user of the agent build as the keyword-only `user`. The
+            argument schema does not show `user`, so the model cannot send it.
 
     Returns:
         The callable, unchanged, or the decorator when called with arguments.
 
     Raises:
-        ValueError: `writable` was not given, the callable has no description, or the name
-            already belongs to a different function.
+        ValueError: `writable` was not given, the callable has no description, the name
+            already belongs to a different function, or `takes_user` is set and the callable has no
+            keyword-only `user`.
     """
 
     def decorate(target):
@@ -141,6 +146,11 @@ def register_ai_tool(function=None, *, name=None, description=None, writable=Non
                 "description=. The model reads it to decide whether to call the tool, and an empty "
                 "one means the tool is never called."
             )
+        if takes_user and not _has_keyword_only_user(target):
+            raise ValueError(
+                f"Tool '{tool_name}' sets takes_user=True, so it needs a keyword-only parameter "
+                "`user`. Write it after `*`, for example `def tool(hostname: str, *, user)`."
+            )
 
         target_module = getattr(target, "__module__", "")
         target_qualname = getattr(target, "__qualname__", target.__name__)
@@ -156,10 +166,11 @@ def register_ai_tool(function=None, *, name=None, description=None, writable=Non
             name=tool_name,
             description=tool_description,
             callable_=target,
-            argument_schema=argument_schema_for(target),
+            argument_schema=argument_schema_for(target, skip=("user",) if takes_user else ()),
             module=target_module,
             qualname=target_qualname,
             writable=writable,
+            takes_user=takes_user,
         )
         logger.debug("Registered AI tool %s from %s", tool_name, getattr(target, "__module__", "?"))
         return target
@@ -167,7 +178,16 @@ def register_ai_tool(function=None, *, name=None, description=None, writable=Non
     return decorate if function is None else decorate(function)
 
 
-def argument_schema_for(target):
+def _has_keyword_only_user(target):
+    """Return True if the callable has a keyword-only parameter `user`."""
+    try:
+        parameter = inspect.signature(target).parameters.get("user")
+    except (TypeError, ValueError):
+        return False
+    return parameter is not None and parameter.kind is parameter.KEYWORD_ONLY
+
+
+def argument_schema_for(target, skip=()):
     """Build a JSON Schema object from a callable's signature.
 
     The schema holds only the shape a tool call needs: the parameter names, a type for each, and
@@ -176,6 +196,7 @@ def argument_schema_for(target):
 
     Args:
         target: The callable to inspect.
+        skip: Parameter names to leave out of the schema.
 
     Returns:
         dict: A JSON Schema object.
@@ -189,7 +210,7 @@ def argument_schema_for(target):
 
     properties, required = {}, []
     for parameter in signature.parameters.values():
-        if parameter.kind in (parameter.VAR_POSITIONAL, parameter.VAR_KEYWORD):
+        if parameter.kind in (parameter.VAR_POSITIONAL, parameter.VAR_KEYWORD) or parameter.name in skip:
             continue
         properties[parameter.name] = {"type": _JSON_TYPES.get(hints.get(parameter.name), "string")}
         if parameter.default is parameter.empty:
