@@ -128,7 +128,7 @@ def register_ai_tool(function=None, *, name=None, description=None, writable=Non
     Raises:
         ValueError: `writable` was not given, the callable has no description, the name
             already belongs to a different function, or `takes_user` is set and the callable has no
-            keyword-only `user`.
+            keyword-only `user` or a signature that cannot be read.
     """
 
     def decorate(target):
@@ -146,11 +146,8 @@ def register_ai_tool(function=None, *, name=None, description=None, writable=Non
                 "description=. The model reads it to decide whether to call the tool, and an empty "
                 "one means the tool is never called."
             )
-        if takes_user and not _has_keyword_only_user(target):
-            raise ValueError(
-                f"Tool '{tool_name}' sets takes_user=True, so it needs a keyword-only parameter "
-                "`user`. Write it after `*`, for example `def tool(hostname: str, *, user)`."
-            )
+        if takes_user:
+            _check_takes_user(tool_name, target)
 
         target_module = getattr(target, "__module__", "")
         target_qualname = getattr(target, "__qualname__", target.__name__)
@@ -178,13 +175,25 @@ def register_ai_tool(function=None, *, name=None, description=None, writable=Non
     return decorate if function is None else decorate(function)
 
 
-def _has_keyword_only_user(target):
-    """Return True if the callable has a keyword-only parameter `user`."""
+def _check_takes_user(tool_name, target):
+    """Make sure that a `takes_user` callable has a readable signature and a keyword-only `user`.
+
+    Raises:
+        ValueError: The signature or a type hint cannot be read, or `user` is not keyword-only.
+    """
     try:
         parameter = inspect.signature(target).parameters.get("user")
-    except (TypeError, ValueError):
-        return False
-    return parameter is not None and parameter.kind is parameter.KEYWORD_ONLY
+        typing.get_type_hints(target)
+    except (TypeError, ValueError, NameError) as error:
+        raise ValueError(
+            f"Tool '{tool_name}' sets takes_user=True, and the app cannot read the signature: {error}. "
+            "Without a schema, the tool gets no arguments."
+        ) from error
+    if parameter is None or parameter.kind is not parameter.KEYWORD_ONLY:
+        raise ValueError(
+            f"Tool '{tool_name}' sets takes_user=True, so it needs a keyword-only parameter "
+            "`user`. Write it after `*`, for example `def tool(hostname: str, *, user)`."
+        )
 
 
 def argument_schema_for(target, skip=()):

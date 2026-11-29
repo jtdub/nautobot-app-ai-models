@@ -23,7 +23,7 @@ from nautobot_ai_models.choices import AIToolKindChoices
 from nautobot_ai_models.models import AIAgentTool, AITool
 from nautobot_ai_models.services import agents
 from nautobot_ai_models.tests import fixtures
-from nautobot_ai_models.tests.scaffolding import EmptyRegistryMixin, spare_agent
+from nautobot_ai_models.tests.scaffolding import EmptyRegistryMixin, passthrough_tool, spare_agent
 
 REPOSITORY_SLUG = "ai_tools_test_repo"
 
@@ -401,9 +401,6 @@ class LoadToolTest(GitToolsTestCase):  # pylint: disable=too-many-ancestors
         agent = spare_agent("Test Git User Agent")
         AIAgentTool.objects.create(agent=agent, ai_tool=record)
         tools.clear_registry()
-
-        def passthrough_tool(name, description=None, args_schema=None):  # pylint: disable=unused-argument
-            return lambda func: func
 
         with (
             mock.patch("nautobot_ai_models.datasources.ensure_git_repository"),

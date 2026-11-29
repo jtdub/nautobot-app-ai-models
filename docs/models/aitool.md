@@ -65,7 +65,7 @@ def count_devices(site: str, *, user) -> str:
 - The argument schema does not show `user`, so the model cannot send it. The tool drops a `user`
   value from the model, and each argument that is not in the schema.
 - A build with no user raises `AgentBuildError`.
-- Registration raises `ValueError` if `user` is not a keyword-only parameter.
+- Registration raises `ValueError` if `user` is not a keyword-only parameter, or if a type hint cannot be read.
 
 A tool without `takes_user` keeps its schema and its digest.
 

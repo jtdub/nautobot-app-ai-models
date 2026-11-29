@@ -141,7 +141,7 @@ class TakesUserTest(EmptyRegistryMixin, TestCase):
         )
 
     def test_takes_user_refuses_a_callable_without_a_keyword_only_user(self):
-        """A positional `user` or no `user` cannot take the build user safely."""
+        """A positional `user`, no `user`, or an unreadable signature cannot take the build user safely."""
 
         def no_user(status: str) -> str:
             """List labs."""
@@ -149,11 +149,19 @@ class TakesUserTest(EmptyRegistryMixin, TestCase):
         def positional_user(user, status: str) -> str:
             """List labs."""
 
-        for target in (no_user, positional_user):
+        def unresolved_hint(lab: "MissingLab", *, user) -> str:  # noqa: F821
+            """List labs."""
+
+        cases = (
+            (no_user, "keyword-only"),
+            (positional_user, "keyword-only"),
+            (unresolved_hint, "cannot read the signature"),
+        )
+        for target, message in cases:
             with self.subTest(target=target.__name__):
                 with self.assertRaises(ValueError) as raised:
                     tools.register_ai_tool(target, writable=False, takes_user=True)
-                self.assertIn("keyword-only", str(raised.exception))
+                self.assertIn(message, str(raised.exception))
                 self.assertIsNone(tools.get_registered_tool(target.__name__))
 
     def test_tool_without_takes_user_keeps_its_schema_and_fingerprint(self):

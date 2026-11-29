@@ -32,16 +32,11 @@ from nautobot_ai_models.models import (
 )
 from nautobot_ai_models.services import agents
 from nautobot_ai_models.tests import fixtures
-from nautobot_ai_models.tests.scaffolding import EmptyRegistryMixin, spare_agent
+from nautobot_ai_models.tests.scaffolding import EmptyRegistryMixin, passthrough_tool, spare_agent
 
 SERVICE_PATH = Path(agents.__file__)
 
 LANGCHAIN_INSTALLED = importlib.util.find_spec("langchain_core") is not None
-
-
-def passthrough_tool(name, description=None, args_schema=None):  # pylint: disable=unused-argument
-    """Stand in for LangChain's `tool` decorator and return the callable unchanged."""
-    return lambda func: func
 
 
 def own_body_nodes(node):
