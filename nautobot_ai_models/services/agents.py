@@ -384,14 +384,15 @@ def resolve_tools(ai_agent, *, user=None):
 
     Args:
         ai_agent: The agent to build tools for.
-        user: Who a Job tool starts its Job as. Required if the agent binds one.
+        user: Who a Job tool starts its Job as, and the user that a `takes_user` tool gets. Required
+            if the agent binds either.
 
     Returns:
         list: LangChain tools, one for each available non-MCP binding.
 
     Raises:
-        AgentBuildError: A binding names a registered tool that nothing registered, or a Job tool is
-            bound and no user was given.
+        AgentBuildError: A binding names a registered tool that nothing registered, or a Job tool or
+            a `takes_user` tool is bound and no user was given.
         ImproperlyConfigured: LangChain is not installed.
     """
     _, tool = require_langchain()
@@ -403,11 +404,11 @@ def resolve_tools(ai_agent, *, user=None):
         if binding.ai_tool.job_id is not None:
             resolved.append(_job_tool(binding, name, tool, user))
         else:
-            resolved.append(_registered_tool(binding, name, tool))
+            resolved.append(_registered_tool(binding, name, tool, user))
     return resolved
 
 
-def _registered_tool(binding, name, tool):
+def _registered_tool(binding, name, tool, user):
     """Build a tool from a Python callable that an app or a Git repository registered.
 
     An installed app registers its tools when Nautobot imports its module at start. A Git repository
@@ -417,12 +418,14 @@ def _registered_tool(binding, name, tool):
         binding: The AIAgentTool row.
         name: The unique wire name for this agent.
         tool: LangChain's `tool` decorator.
+        user: The user that a `takes_user` tool gets.
 
     Returns:
         A LangChain tool.
 
     Raises:
-        AgentBuildError: Nothing registered a tool under that name in this process.
+        AgentBuildError: Nothing registered a tool under that name in this process, or the tool
+            takes the user and no user was given.
     """
     registered = get_registered_tool(binding.ai_tool.name)
     if registered is None:
@@ -435,7 +438,35 @@ def _registered_tool(binding, name, tool):
             "registered in this process. Either the app that declares it is not installed, the "
             "repository it came from no longer declares it, or the row outlived its code."
         )
-    return tool(name, description=binding.wire_description)(registered.callable)
+    if not registered.takes_user:
+        return tool(name, description=binding.wire_description)(registered.callable)
+    if user is None:
+        raise AgentBuildError(
+            f"Agent '{binding.agent}' binds the tool '{registered.name}', which takes the user. "
+            "Pass user= to build_agent."
+        )
+    return tool(name, description=binding.wire_description, args_schema=registered.argument_schema)(
+        _call_with_user(registered, user)
+    )
+
+
+def _call_with_user(registered, user):
+    """Return a callable that gives a `takes_user` tool the build user.
+
+    The callable drops each argument that is not in the schema, so a `user` from the model never
+    arrives. A missing required argument returns a message for the model.
+    """
+    allowed = registered.argument_schema.get("properties", {})
+    required = registered.argument_schema.get("required", [])
+
+    def call(**arguments):
+        given = {key: value for key, value in arguments.items() if key in allowed}
+        missing = [key for key in required if key not in given]
+        if missing:
+            return f"Missing argument: {', '.join(missing)}."
+        return registered.callable(**given, user=user)
+
+    return call
 
 
 def _job_tool(binding, name, tool, user):

@@ -20,8 +20,10 @@ from nautobot.extras.models import GitRepository, JobResult
 
 from nautobot_ai_models import datasources, tools
 from nautobot_ai_models.choices import AIToolKindChoices
-from nautobot_ai_models.models import AITool
-from nautobot_ai_models.tests.scaffolding import EmptyRegistryMixin
+from nautobot_ai_models.models import AIAgentTool, AITool
+from nautobot_ai_models.services import agents
+from nautobot_ai_models.tests import fixtures
+from nautobot_ai_models.tests.scaffolding import EmptyRegistryMixin, spare_agent
 
 REPOSITORY_SLUG = "ai_tools_test_repo"
 
@@ -53,6 +55,18 @@ from nautobot_ai_models.tools import register_ai_tool
 def repo_read_tool(hostname: str) -> str:
     """Read something else entirely. Send one hostname."""
     return hostname
+'''
+
+USER_TOOL = '''
+"""A tool that takes the build user."""
+
+from nautobot_ai_models.tools import register_ai_tool
+
+
+@register_ai_tool(writable=False, takes_user=True)
+def repo_user_tool(hostname: str, *, user) -> str:
+    """Read something for the user. Send one hostname."""
+    return f"{hostname} for {user}"
 '''
 
 
@@ -376,6 +390,29 @@ class LoadToolTest(GitToolsTestCase):  # pylint: disable=too-many-ancestors
 
         with mock.patch("nautobot_ai_models.datasources.ensure_git_repository", side_effect=OSError("no such remote")):
             self.assertIsNone(datasources.load_tool(record))
+
+    def test_git_tool_with_takes_user_gets_the_build_user(self):
+        """A Git tool that the builder loads on demand gets the same user as an app tool."""
+        self.write_repository(USER_TOOL)
+        self.sync()
+        record = AITool.objects.get(name="repo_user_tool")
+        AITool.objects.filter(pk=record.pk).update(enabled=True)
+        fixtures.create_aimodel()
+        agent = spare_agent("Test Git User Agent")
+        AIAgentTool.objects.create(agent=agent, ai_tool=record)
+        tools.clear_registry()
+
+        def passthrough_tool(name, description=None, args_schema=None):  # pylint: disable=unused-argument
+            return lambda func: func
+
+        with (
+            mock.patch("nautobot_ai_models.datasources.ensure_git_repository"),
+            mock.patch.object(agents, "require_langchain", return_value=(None, passthrough_tool)),
+        ):
+            [call] = agents.resolve_tools(agent, user=self.user)
+
+        self.assertNotIn("user", record.argument_schema["properties"])
+        self.assertEqual(call(hostname="dfw-core-01", user="admin"), f"dfw-core-01 for {self.user}")
 
 
 class JobResultLoggingTest(EmptyRegistryMixin, TransactionTestCase):

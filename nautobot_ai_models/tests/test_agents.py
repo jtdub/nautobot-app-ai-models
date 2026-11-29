@@ -3,21 +3,24 @@
 The builder claims that it assembles and does not run. These tests make that claim checkable:
 they build agents and assert that nothing was called.
 
-No test here needs LangChain installed. Each test either reads a function that does not touch
-it, or asserts the refusal a deployment without the extra gets.
+Only `TakesUserLangChainTest` needs LangChain installed, and it skips without it. Each other test
+either reads a function that does not touch it, or asserts the refusal a deployment without the
+extra gets.
 """
 
 import ast
+import importlib.util
 import uuid
 from decimal import Decimal
 from pathlib import Path
-from unittest import mock
+from unittest import mock, skipUnless
 
 from django.core.exceptions import ImproperlyConfigured
 from nautobot.apps.testing import TestCase
 from nautobot.extras.models import Job
 
-from nautobot_ai_models.choices import AIProviderTypeChoices, MCPTransportChoices
+from nautobot_ai_models import tools
+from nautobot_ai_models.choices import AIProviderTypeChoices, AIToolKindChoices, MCPTransportChoices
 from nautobot_ai_models.models import (
     AIAgent,
     AIAgentFallback,
@@ -29,8 +32,16 @@ from nautobot_ai_models.models import (
 )
 from nautobot_ai_models.services import agents
 from nautobot_ai_models.tests import fixtures
+from nautobot_ai_models.tests.scaffolding import EmptyRegistryMixin, spare_agent
 
 SERVICE_PATH = Path(agents.__file__)
+
+LANGCHAIN_INSTALLED = importlib.util.find_spec("langchain_core") is not None
+
+
+def passthrough_tool(name, description=None, args_schema=None):  # pylint: disable=unused-argument
+    """Stand in for LangChain's `tool` decorator and return the callable unchanged."""
+    return lambda func: func
 
 
 def own_body_nodes(node):
@@ -520,3 +531,84 @@ class UniqueToolNameTest(TestCase):
         taken = {"expert"}
 
         self.assertEqual(agents.wire_unique("expert", "specialist", taken), "expert_2")
+
+
+def whoami(hostname: str, *, user) -> str:
+    """Say who asked about a host."""
+    return f"{hostname} for {user}"
+
+
+class TakesUserTestCase(EmptyRegistryMixin, TestCase):
+    """An agent bound to one registered tool that takes the build user."""
+
+    def setUp(self):
+        """Register `whoami` with `takes_user=True` and bind it to a spare agent."""
+        super().setUp()
+        fixtures.create_aimodel()
+        tools.register_ai_tool(whoami, writable=False, takes_user=True)
+        registered = tools.get_registered_tool("whoami")
+        ai_tool = AITool.objects.create(
+            name=registered.name,
+            description=registered.description,
+            argument_schema=registered.argument_schema,
+            kind=AIToolKindChoices.REGISTERED,
+            module=registered.module,
+            writable=False,
+            advertised_read_only=True,
+            definition_fingerprint=registered.definition_fingerprint,
+        )
+        self.agent = spare_agent("Test User Agent")
+        AIAgentTool.objects.create(agent=self.agent, ai_tool=ai_tool)
+
+    def resolve(self, **kwargs):
+        """Return the one tool that `resolve_tools` builds, with no LangChain wrapper."""
+        with mock.patch.object(agents, "require_langchain", return_value=(None, passthrough_tool)):
+            [call] = agents.resolve_tools(self.agent, **kwargs)
+        return call
+
+
+class TakesUserTest(TakesUserTestCase):
+    """Test `_registered_tool` with a tool that takes the build user (AC-8, AC-9)."""
+
+    def test_registered_tool_gets_the_build_user(self):
+        """The tool filters by the user that the consuming app built the agent for."""
+        call = self.resolve(user=self.user)
+
+        self.assertEqual(call(hostname="dfw-core-01"), f"dfw-core-01 for {self.user}")
+
+    def test_model_supplied_user_is_dropped(self):
+        """A model that sends `user` cannot act as somebody else."""
+        call = self.resolve(user=self.user)
+
+        self.assertEqual(call(hostname="dfw-core-01", user="admin"), f"dfw-core-01 for {self.user}")
+
+    def test_unknown_argument_is_dropped(self):
+        """A key that is not in the schema does not reach the callable."""
+        call = self.resolve(user=self.user)
+
+        self.assertEqual(call(hostname="dfw-core-01", verbose=True), f"dfw-core-01 for {self.user}")
+
+    def test_missing_argument_returns_a_message(self):
+        """The model reads the message and can call again. A traceback tells it nothing."""
+        call = self.resolve(user=self.user)
+
+        self.assertEqual(call(user="admin"), "Missing argument: hostname.")
+
+    def test_resolve_tools_without_user_refuses_a_tool_that_takes_user(self):
+        """A tool that filters by the user has nobody to filter by."""
+        with self.assertRaises(agents.AgentBuildError) as raised:
+            self.resolve()
+
+        self.assertIn("user=", str(raised.exception))
+
+
+@skipUnless(LANGCHAIN_INSTALLED, "The agents extra is not installed.")
+class TakesUserLangChainTest(TakesUserTestCase):
+    """Test the LangChain tool that `_registered_tool` builds for a tool that takes the user."""
+
+    def test_langchain_tool_arguments_do_not_include_user(self):
+        """The model reads the tool arguments, so `user` must not be one of them."""
+        [built] = agents.resolve_tools(self.agent, user=self.user)
+
+        self.assertEqual(set(built.args), {"hostname"})
+        self.assertEqual(built.invoke({"hostname": "dfw-core-01"}), f"dfw-core-01 for {self.user}")
