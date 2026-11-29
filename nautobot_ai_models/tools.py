@@ -34,7 +34,7 @@ _JSON_TYPES = {
 }
 
 
-class RegisteredTool:  # pylint: disable=too-few-public-methods
+class RegisteredTool:  # pylint: disable=too-few-public-methods,too-many-instance-attributes
     """One callable a consuming app offered, and everything the registry knows about it."""
 
     __slots__ = ["argument_schema", "callable", "description", "module", "name", "qualname", "takes_user", "writable"]

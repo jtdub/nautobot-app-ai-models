@@ -563,11 +563,10 @@ class TakesUserTestCase(EmptyRegistryMixin, TestCase):
     def resolve(self, **kwargs):
         """Return the one tool that `resolve_tools` builds, with no LangChain wrapper."""
         with mock.patch.object(agents, "require_langchain", return_value=(None, passthrough_tool)):
-            [call] = agents.resolve_tools(self.agent, **kwargs)
-        return call
+            return agents.resolve_tools(self.agent, **kwargs)[0]
 
 
-class TakesUserTest(TakesUserTestCase):
+class TakesUserTest(TakesUserTestCase):  # pylint: disable=too-many-ancestors
     """Test `_registered_tool` with a tool that takes the build user (AC-8, AC-9)."""
 
     def test_registered_tool_gets_the_build_user(self):
@@ -603,12 +602,12 @@ class TakesUserTest(TakesUserTestCase):
 
 
 @skipUnless(LANGCHAIN_INSTALLED, "The agents extra is not installed.")
-class TakesUserLangChainTest(TakesUserTestCase):
+class TakesUserLangChainTest(TakesUserTestCase):  # pylint: disable=too-many-ancestors
     """Test the LangChain tool that `_registered_tool` builds for a tool that takes the user."""
 
     def test_langchain_tool_arguments_do_not_include_user(self):
         """The model reads the tool arguments, so `user` must not be one of them."""
-        [built] = agents.resolve_tools(self.agent, user=self.user)
+        built = agents.resolve_tools(self.agent, user=self.user)[0]
 
         self.assertEqual(set(built.args), {"hostname"})
         self.assertEqual(built.invoke({"hostname": "dfw-core-01"}), f"dfw-core-01 for {self.user}")

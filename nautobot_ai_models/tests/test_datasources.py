@@ -409,7 +409,7 @@ class LoadToolTest(GitToolsTestCase):  # pylint: disable=too-many-ancestors
             mock.patch("nautobot_ai_models.datasources.ensure_git_repository"),
             mock.patch.object(agents, "require_langchain", return_value=(None, passthrough_tool)),
         ):
-            [call] = agents.resolve_tools(agent, user=self.user)
+            call = agents.resolve_tools(agent, user=self.user)[0]
 
         self.assertNotIn("user", record.argument_schema["properties"])
         self.assertEqual(call(hostname="dfw-core-01", user="admin"), f"dfw-core-01 for {self.user}")
