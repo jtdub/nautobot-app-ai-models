@@ -538,6 +538,11 @@ def count_type(count: int, *, user) -> str:
     return f"{type(count).__name__} {count} for {user}"
 
 
+def scaled_amount(amount: "Decimal", *, user) -> str:
+    """Name the type of the amount that arrives."""
+    return f"{type(amount).__name__} {amount} for {user}"
+
+
 class TakesUserTestCase(EmptyRegistryMixin, TestCase):
     """An agent bound to one registered tool that takes the build user."""
 
@@ -589,12 +594,6 @@ class TakesUserTest(TakesUserTestCase):  # pylint: disable=too-many-ancestors
 
         self.assertEqual(call(hostname="dfw-core-01", verbose=True), f"dfw-core-01 for {self.user}")
 
-    def test_missing_argument_returns_a_message(self):
-        """The model reads the message and can call again. A traceback tells it nothing."""
-        call = self.resolve(user=self.user)
-
-        self.assertEqual(call(user="admin"), "Missing argument: hostname.")
-
     def test_resolve_tools_without_user_refuses_a_tool_that_takes_user(self):
         """A tool that filters by the user has nobody to filter by."""
         with self.assertRaises(agents.AgentBuildError) as raised:
@@ -613,6 +612,23 @@ class TakesUserLangChainTest(TakesUserTestCase):  # pylint: disable=too-many-anc
 
         self.assertEqual(set(built.args), {"hostname"})
         self.assertEqual(built.invoke({"hostname": "dfw-core-01"}), f"dfw-core-01 for {self.user}")
+
+    def test_missing_argument_gives_the_model_an_error_message(self):
+        """The model reads the error and can call again. A traceback tells it nothing."""
+        from langchain_core.messages import AIMessage  # pylint: disable=import-outside-toplevel
+        from langgraph.graph import START, MessagesState, StateGraph  # pylint: disable=import-outside-toplevel
+        from langgraph.prebuilt import ToolNode  # pylint: disable=import-outside-toplevel
+
+        built = agents.resolve_tools(self.agent, user=self.user)[0]
+        graph = StateGraph(MessagesState)
+        graph.add_node("tools", ToolNode([built]))
+        graph.add_edge(START, "tools")
+        call = {"name": built.name, "args": {"user": "admin"}, "id": "call-1"}
+
+        reply = graph.compile().invoke({"messages": [AIMessage(content="", tool_calls=[call])]})["messages"][-1]
+
+        self.assertEqual(reply.status, "error")
+        self.assertIn("hostname", reply.content)
 
 
 @skipUnless(LANGCHAIN_INSTALLED, "The agents extra is not installed.")
@@ -634,3 +650,16 @@ class TakesUserTypedArgumentTest(TakesUserTestCase):  # pylint: disable=too-many
         built = agents.resolve_tools(self.agent, user=self.user)[0]
 
         self.assertEqual(built.invoke({"count": "5", "user": "admin"}), f"int 5 for {self.user}")
+
+
+@skipUnless(LANGCHAIN_INSTALLED, "The agents extra is not installed.")
+class TakesUserStringAnnotationTest(TakesUserTestCase):  # pylint: disable=too-many-ancestors
+    """Test a tool that takes the user and names its types in strings."""
+
+    tool_function = staticmethod(scaled_amount)
+
+    def test_string_annotation_resolves_in_the_module_of_the_tool(self):
+        """The service module does not import `Decimal`, so the build must read the tool's module."""
+        built = agents.resolve_tools(self.agent, user=self.user)[0]
+
+        self.assertEqual(built.invoke({"amount": "1.5"}), f"Decimal 1.5 for {self.user}")

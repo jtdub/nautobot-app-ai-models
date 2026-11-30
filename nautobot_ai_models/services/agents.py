@@ -23,6 +23,7 @@ This module keeps these rules:
 import inspect
 import logging
 import re
+import typing
 
 from django.core.exceptions import ImproperlyConfigured
 from django.db import transaction
@@ -452,26 +453,23 @@ def _registered_tool(binding, name, tool, user):
 def _call_with_user(registered, user):
     """Return a callable that gives a `takes_user` tool the build user.
 
-    The callable carries the signature of the registered callable without `user`, so LangChain
-    infers a schema that pydantic validates. It drops each argument that is not in the schema, so a
-    `user` from the model never arrives. A missing required argument returns a message for the model.
+    The callable carries the signature and the resolved type hints of the registered callable without
+    `user`, so LangChain infers a schema that pydantic validates. LangChain validates the arguments,
+    and the agent loop gives a validation error back to the model. The callable drops each argument
+    that is not in the schema, so a `user` from the model never arrives.
     """
     allowed = registered.argument_schema.get("properties", {})
-    required = registered.argument_schema.get("required", [])
 
     def call(**arguments):
         given = {key: value for key, value in arguments.items() if key in allowed}
-        missing = [key for key in required if key not in given]
-        if missing:
-            return f"Missing argument: {', '.join(missing)}."
         return registered.callable(**given, user=user)
 
-    signature = inspect.signature(registered.callable)
+    signature = inspect.signature(registered.callable, eval_str=True)
     call.__signature__ = signature.replace(
         parameters=[parameter for key, parameter in signature.parameters.items() if key != "user"]
     )
     call.__annotations__ = {
-        key: value for key, value in getattr(registered.callable, "__annotations__", {}).items() if key != "user"
+        key: value for key, value in typing.get_type_hints(registered.callable).items() if key != "user"
     }
     call.__name__ = registered.callable.__name__
     call.__doc__ = registered.callable.__doc__
