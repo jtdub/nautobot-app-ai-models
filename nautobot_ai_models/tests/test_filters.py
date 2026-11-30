@@ -14,6 +14,7 @@ from nautobot_ai_models.tests import fixtures
 from nautobot_ai_models.tests.scaffolding import (
     COMMON_FILTER_TESTS,
     COMMON_FILTER_TESTS_WITH_DESCRIPTION,
+    spare_agent,
 )
 
 
@@ -208,6 +209,89 @@ class MCPToolFilterTestCase(FilterTestCases.FilterTestCase):  # pylint: disable=
         self.assertEqual(self.queryset.filter(advertised_read_only__isnull=True).count(), 1)
 
 
+class MCPResourceFilterTestCase(FilterTestCases.FilterTestCase):  # pylint: disable=too-many-ancestors
+    """MCPResource Filter Test Case."""
+
+    queryset = models.MCPResource.objects.all()
+    filterset = filters.MCPResourceFilterSet
+    generic_filter_tests = (("id",), ("created",), ("last_updated",), ("uri",), ("name",))
+
+    @classmethod
+    def setUpTestData(cls):
+        """Set up test data for the MCPResource model."""
+        super().setUpTestData()
+        fixtures.create_mcpresource()
+        fixtures.create_aimodel()
+        agent = spare_agent("Resource Bound Agent")
+        models.AIAgentTool.objects.create(agent=agent, mcp_resource=models.MCPResource.objects.first())
+
+    def test_filtering_by_server(self):
+        """What does this server offer is the panel on its own page."""
+        server = models.MCPResource.objects.first().mcp_server
+        self.assertEqual(
+            self.filterset({"mcp_server": [server.name]}, self.queryset).qs.count(),
+            self.queryset.filter(mcp_server=server).count(),
+        )
+
+    def test_filtering_the_templates_apart(self):
+        """A template URI is not one a client can read directly."""
+        self.assertEqual(
+            self.filterset({"is_template": True}, self.queryset).qs.count(),
+            self.queryset.filter(is_template=True).count(),
+        )
+
+    def test_has_agents_separates_the_bound_resources(self):
+        """The panel on the resource page asks which agents may use it."""
+        agent = spare_agent("Resource Has Agents Agent")
+        resource = fixtures.create_mcpresource()[-1]
+        models.AIAgentTool.objects.create(agent=agent, mcp_resource=resource)
+        bound = {binding.mcp_resource_id for binding in models.AIAgentTool.objects.exclude(mcp_resource_id=None)}
+
+        self.assertEqual(self.filterset({"has_agents": True}, self.queryset).qs.count(), len(bound))
+        self.assertEqual(
+            self.filterset({"has_agents": False}, self.queryset).qs.count(),
+            self.queryset.exclude(pk__in=bound).count(),
+        )
+
+
+class MCPPromptFilterTestCase(FilterTestCases.FilterTestCase):  # pylint: disable=too-many-ancestors
+    """MCPPrompt Filter Test Case."""
+
+    queryset = models.MCPPrompt.objects.all()
+    filterset = filters.MCPPromptFilterSet
+    generic_filter_tests = (("id",), ("created",), ("last_updated",), ("name",))
+
+    @classmethod
+    def setUpTestData(cls):
+        """Set up test data for the MCPPrompt model."""
+        super().setUpTestData()
+        fixtures.create_mcpprompt()
+        fixtures.create_aimodel()
+        agent = spare_agent("Prompt Bound Agent")
+        models.AIAgentTool.objects.create(agent=agent, mcp_prompt=models.MCPPrompt.objects.first())
+
+    def test_filtering_by_server(self):
+        """What does this server offer is the panel on its own page."""
+        server = models.MCPPrompt.objects.first().mcp_server
+        self.assertEqual(
+            self.filterset({"mcp_server": [server.name]}, self.queryset).qs.count(),
+            self.queryset.filter(mcp_server=server).count(),
+        )
+
+    def test_has_agents_separates_the_bound_prompts(self):
+        """The panel on the prompt page asks which agents may use it."""
+        agent = spare_agent("Prompt Has Agents Agent")
+        prompt = fixtures.create_mcpprompt()[-1]
+        models.AIAgentTool.objects.create(agent=agent, mcp_prompt=prompt)
+        bound = {binding.mcp_prompt_id for binding in models.AIAgentTool.objects.exclude(mcp_prompt_id=None)}
+
+        self.assertEqual(self.filterset({"has_agents": True}, self.queryset).qs.count(), len(bound))
+        self.assertEqual(
+            self.filterset({"has_agents": False}, self.queryset).qs.count(),
+            self.queryset.exclude(pk__in=bound).count(),
+        )
+
+
 class AIToolFilterTestCase(FilterTestCases.FilterTestCase):  # pylint: disable=too-many-ancestors
     """AITool Filter Test Case."""
 
@@ -286,7 +370,13 @@ class AIAgentToolFilterTestCase(FilterTestCases.FilterTestCase):  # pylint: disa
     @classmethod
     def setUpTestData(cls):
         """Set up test data for the AIAgentTool model."""
+        super().setUpTestData()
         fixtures.create_aiagenttool()
+        agent = spare_agent("Filter Target Agent")
+        prompt = fixtures.create_mcpprompt()[0]
+        resource = fixtures.create_mcpresource()[0]
+        models.AIAgentTool.objects.create(agent=agent, mcp_prompt=prompt)
+        models.AIAgentTool.objects.create(agent=agent, mcp_resource=resource)
 
     def test_filtering_by_agent(self):
         """What may this agent call is the panel on its own page."""
@@ -300,6 +390,49 @@ class AIAgentToolFilterTestCase(FilterTestCases.FilterTestCase):  # pylint: disa
         """Which agents may call this tool is the panel on the tool's page."""
         tool = models.AITool.objects.get(name="lookup_device")
         self.assertEqual(self.filterset({"ai_tool": [tool.name]}, self.queryset).qs.count(), 1)
+
+    def test_filtering_by_a_prompt_or_a_resource_target(self):
+        """A prompt or a resource is a target the filter can name."""
+        prompt_binding = models.AIAgentTool.objects.filter(mcp_prompt__isnull=False).first()
+        resource_binding = models.AIAgentTool.objects.filter(mcp_resource__isnull=False).first()
+
+        self.assertEqual(
+            self.filterset({"mcp_prompt": [prompt_binding.mcp_prompt_id]}, self.queryset).qs.count(),
+            1,
+        )
+        self.assertEqual(
+            self.filterset({"mcp_resource": [resource_binding.mcp_resource_id]}, self.queryset).qs.count(),
+            1,
+        )
+
+
+class AIToolApprovalFilterTestCase(FilterTestCases.FilterTestCase):  # pylint: disable=too-many-ancestors
+    """AIToolApproval Filter Test Case."""
+
+    queryset = models.AIToolApproval.objects.all()
+    filterset = filters.AIToolApprovalFilterSet
+    generic_filter_tests = (("id",), ("created",), ("last_updated",), ("fingerprint",))
+
+    @classmethod
+    def setUpTestData(cls):
+        """Set up test data for the AIToolApproval model."""
+        fixtures.create_aitoolapproval()
+
+    def test_filtering_by_agent_reaches_through_the_binding(self):
+        """What has this agent had approved is the question an auditor asks."""
+        approval = models.AIToolApproval.objects.first()
+        agent = approval.binding.agent
+        self.assertEqual(
+            self.filterset({"agent": [agent.name]}, self.queryset).qs.count(),
+            self.queryset.filter(binding__agent=agent).count(),
+        )
+
+    def test_filtering_out_the_withdrawn_ones(self):
+        """Every approval still standing is the other question."""
+        self.assertEqual(
+            self.filterset({"is_revoked": False}, self.queryset).qs.count(),
+            self.queryset.filter(revoked_at__isnull=True).count(),
+        )
 
 
 class AIAgentSubagentFilterTestCase(FilterTestCases.FilterTestCase):  # pylint: disable=too-many-ancestors
@@ -351,6 +484,27 @@ class AISkillFilterTestCase(FilterTestCases.FilterTestCase):  # pylint: disable=
         )
 
 
+class AIUsageBudgetFilterTestCase(FilterTestCases.FilterTestCase):  # pylint: disable=too-many-ancestors
+    """AIUsageBudget Filter Test Case."""
+
+    queryset = models.AIUsageBudget.objects.all()
+    filterset = filters.AIUsageBudgetFilterSet
+    generic_filter_tests = (("id",), ("created",), ("last_updated",), ("name",))
+
+    @classmethod
+    def setUpTestData(cls):
+        """Set up test data for the AIUsageBudget model."""
+        fixtures.create_aiusagebudget()
+
+    def test_filtering_by_agent(self):
+        """Which budgets this agent is on the hook for."""
+        agent = models.AIAgent.objects.get(name="Test Supervisor")
+        self.assertEqual(
+            self.filterset({"agent": [agent.name]}, self.queryset).qs.count(),
+            self.queryset.filter(agent=agent).count(),
+        )
+
+
 class AIAgentSkillFilterTestCase(FilterTestCases.FilterTestCase):  # pylint: disable=too-many-ancestors
     """AIAgentSkill Filter Test Case."""
 
@@ -366,6 +520,27 @@ class AIAgentSkillFilterTestCase(FilterTestCases.FilterTestCase):  # pylint: dis
     def test_filtering_by_agent(self):
         """Which skills this agent may load."""
         agent = models.AIAgent.objects.get(name="Test Skills Agent")
+        self.assertEqual(
+            self.filterset({"agent": [agent.name]}, self.queryset).qs.count(),
+            self.queryset.filter(agent=agent).count(),
+        )
+
+
+class AIAgentFallbackFilterTestCase(FilterTestCases.FilterTestCase):  # pylint: disable=too-many-ancestors
+    """AIAgentFallback Filter Test Case."""
+
+    queryset = models.AIAgentFallback.objects.all()
+    filterset = filters.AIAgentFallbackFilterSet
+    generic_filter_tests = (("id",), ("created",), ("last_updated",), ("weight",))
+
+    @classmethod
+    def setUpTestData(cls):
+        """Set up test data for the AIAgentFallback model."""
+        fixtures.create_aiagentfallback()
+
+    def test_filtering_by_agent(self):
+        """Which fallback models this agent may move to."""
+        agent = models.AIAgent.objects.get(name="Test Supervisor")
         self.assertEqual(
             self.filterset({"agent": [agent.name]}, self.queryset).qs.count(),
             self.queryset.filter(agent=agent).count(),

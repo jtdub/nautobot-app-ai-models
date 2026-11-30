@@ -29,15 +29,21 @@ from nautobot_ai_models.choices import (
     AIModelKindChoices,
     AIProviderTypeChoices,
     AIToolKindChoices,
+    AIUsageBudgetPeriodChoices,
     MCPTransportChoices,
     SubagentInputModeChoices,
 )
 from nautobot_ai_models.constants import (
+    AI_AGENT_FALLBACK_FIELDS,
     AI_AGENT_FIELDS,
     AI_AGENT_SKILL_FIELDS,
     AI_AGENT_SUBAGENT_FIELDS,
     AI_AGENT_TOOL_FIELDS,
+    AI_MODEL_CAPABILITY_FIELDS,
     AI_SKILL_FIELDS,
+    AI_USAGE_BUDGET_FIELDS,
+    MCP_PROMPT_DEFINITION_FIELDS,
+    MCP_RESOURCE_DEFINITION_FIELDS,
     MCP_SERVER_OPERATOR_FIELDS,
     MCP_TOOL_DEFINITION_FIELDS,
     MCP_TOOL_SCHEMA_FIELDS,
@@ -170,6 +176,15 @@ class AIModelBulkEditForm(NautobotBulkEditForm):  # pylint: disable=too-many-anc
     temperature = forms.DecimalField(required=False)
     input_cost_per_million = forms.DecimalField(required=False, label="Input cost per million tokens")
     output_cost_per_million = forms.DecimalField(required=False, label="Output cost per million tokens")
+    context_window = forms.IntegerField(required=False, label="Context window")
+    max_output_tokens = forms.IntegerField(required=False, label="Max output tokens")
+    supports_tools = forms.NullBooleanField(required=False, widget=_boolean_select(), label="Supports tools")
+    supports_vision = forms.NullBooleanField(required=False, widget=_boolean_select(), label="Supports vision")
+    supports_structured_output = forms.NullBooleanField(
+        required=False,
+        widget=_boolean_select(),
+        label="Supports structured output",
+    )
 
     class Meta:
         """Meta attributes."""
@@ -180,6 +195,7 @@ class AIModelBulkEditForm(NautobotBulkEditForm):  # pylint: disable=too-many-anc
             "temperature",
             "input_cost_per_million",
             "output_cost_per_million",
+            *AI_MODEL_CAPABILITY_FIELDS,
         ]
 
 
@@ -187,7 +203,7 @@ class AIModelFilterForm(NautobotFilterForm):  # pylint: disable=too-many-ancesto
     """Filter form to filter searches."""
 
     model = models.AIModel
-    field_order = ["q", "name", "provider", "kind", "enabled"]
+    field_order = ["q", "name", "provider", "kind", "enabled", "supports_tools"]
 
     q = forms.CharField(
         required=False,
@@ -202,6 +218,7 @@ class AIModelFilterForm(NautobotFilterForm):  # pylint: disable=too-many-ancesto
     )
     kind = forms.MultipleChoiceField(choices=AIModelKindChoices, required=False, widget=StaticSelect2Multiple)
     enabled = forms.NullBooleanField(required=False, widget=_boolean_select())
+    supports_tools = forms.NullBooleanField(required=False, widget=_boolean_select(), label="Supports tools")
 
 
 class MCPServerForm(NautobotModelForm):  # pylint: disable=too-many-ancestors
@@ -323,6 +340,100 @@ class MCPToolFilterForm(NautobotFilterForm):  # pylint: disable=too-many-ancesto
         label="Advertised read only",
         widget=_boolean_select(),
     )
+
+
+class MCPResourceForm(NautobotModelForm):  # pylint: disable=too-many-ancestors
+    """MCPResource creation and edit form.
+
+    A person edits these rows as well as discovery, because Nautobot cannot discover a stdio
+    server.
+    """
+
+    mcp_server = DynamicModelChoiceField(queryset=models.MCPServer.objects.all(), label="MCP Server")
+
+    class Meta:
+        """Meta attributes."""
+
+        model = models.MCPResource
+        fields = [*MCP_RESOURCE_DEFINITION_FIELDS, "annotations"]  # pylint: disable=nb-use-fields-all
+
+
+class MCPResourceBulkEditForm(NautobotBulkEditForm):  # pylint: disable=too-many-ancestors
+    """MCPResource bulk edit form."""
+
+    pk = forms.ModelMultipleChoiceField(queryset=models.MCPResource.objects.all(), widget=forms.MultipleHiddenInput)
+    title = forms.CharField(required=False, max_length=CHARFIELD_MAX_LENGTH)
+    description = forms.CharField(required=False, widget=forms.Textarea)
+    mime_type = forms.CharField(required=False, max_length=CHARFIELD_MAX_LENGTH, label="MIME type")
+    enabled = forms.NullBooleanField(required=False, widget=_boolean_select())
+
+    class Meta:
+        """Meta attributes."""
+
+        nullable_fields = ["title", "description", "mime_type"]
+
+
+class MCPResourceFilterForm(NautobotFilterForm):  # pylint: disable=too-many-ancestors
+    """Filter form to filter searches."""
+
+    model = models.MCPResource
+    field_order = ["q", "mcp_server", "uri", "is_template", "enabled"]
+
+    q = forms.CharField(required=False, label="Search", help_text="Search within the URI, the name and the title.")
+    mcp_server = DynamicModelMultipleChoiceField(
+        queryset=models.MCPServer.objects.all(),
+        required=False,
+        label="MCP Server",
+    )
+    uri = forms.CharField(required=False, label="URI")
+    is_template = forms.NullBooleanField(required=False, widget=_boolean_select(), label="Is a template")
+    enabled = forms.NullBooleanField(required=False, widget=_boolean_select())
+
+
+class MCPPromptForm(NautobotModelForm):  # pylint: disable=too-many-ancestors
+    """MCPPrompt creation and edit form.
+
+    A person edits these rows as well as discovery, because Nautobot cannot discover a stdio
+    server.
+    """
+
+    mcp_server = DynamicModelChoiceField(queryset=models.MCPServer.objects.all(), label="MCP Server")
+
+    class Meta:
+        """Meta attributes."""
+
+        model = models.MCPPrompt
+        fields = [*MCP_PROMPT_DEFINITION_FIELDS, "arguments"]  # pylint: disable=nb-use-fields-all
+
+
+class MCPPromptBulkEditForm(NautobotBulkEditForm):  # pylint: disable=too-many-ancestors
+    """MCPPrompt bulk edit form."""
+
+    pk = forms.ModelMultipleChoiceField(queryset=models.MCPPrompt.objects.all(), widget=forms.MultipleHiddenInput)
+    title = forms.CharField(required=False, max_length=CHARFIELD_MAX_LENGTH)
+    description = forms.CharField(required=False, widget=forms.Textarea)
+    enabled = forms.NullBooleanField(required=False, widget=_boolean_select())
+
+    class Meta:
+        """Meta attributes."""
+
+        nullable_fields = ["title", "description"]
+
+
+class MCPPromptFilterForm(NautobotFilterForm):  # pylint: disable=too-many-ancestors
+    """Filter form to filter searches."""
+
+    model = models.MCPPrompt
+    field_order = ["q", "mcp_server", "name", "enabled"]
+
+    q = forms.CharField(required=False, label="Search", help_text="Search within the name and the title.")
+    mcp_server = DynamicModelMultipleChoiceField(
+        queryset=models.MCPServer.objects.all(),
+        required=False,
+        label="MCP Server",
+    )
+    name = forms.CharField(required=False, label="Name")
+    enabled = forms.NullBooleanField(required=False, widget=_boolean_select())
 
 
 class AIToolForm(NautobotModelForm):  # pylint: disable=too-many-ancestors
@@ -454,12 +565,17 @@ class AIAgentToolForm(NautobotModelForm):  # pylint: disable=too-many-ancestors
     agent = DynamicModelChoiceField(queryset=models.AIAgent.objects.all(), label="AI Agent")
     mcp_tool = DynamicModelChoiceField(queryset=models.MCPTool.objects.all(), required=False, label="MCP Tool")
     ai_tool = DynamicModelChoiceField(queryset=models.AITool.objects.all(), required=False, label="AI Tool")
+    mcp_prompt = DynamicModelChoiceField(queryset=models.MCPPrompt.objects.all(), required=False, label="MCP Prompt")
+    mcp_resource = DynamicModelChoiceField(
+        queryset=models.MCPResource.objects.all(), required=False, label="MCP Resource"
+    )
 
     class Meta:
         """Meta attributes."""
 
         model = models.AIAgentTool
         fields = list(AI_AGENT_TOOL_FIELDS)  # pylint: disable=nb-use-fields-all
+        exclude_embedded_create = ["ai_tool"]
 
 
 class AIAgentToolBulkEditForm(NautobotBulkEditForm):  # pylint: disable=too-many-ancestors
@@ -478,12 +594,72 @@ class AIAgentToolFilterForm(NautobotFilterForm):  # pylint: disable=too-many-anc
     """Filtering tool bindings."""
 
     model = models.AIAgentTool
-    field_order = ["q", "agent", "mcp_tool", "ai_tool"]
+    field_order = ["q", "agent", "mcp_tool", "ai_tool", "mcp_prompt", "mcp_resource"]
 
-    q = forms.CharField(required=False, label="Search", help_text="Search within the agent's or the tool's name.")
+    q = forms.CharField(required=False, label="Search", help_text="Search within the agent's or the target's name.")
     agent = DynamicModelMultipleChoiceField(queryset=models.AIAgent.objects.all(), required=False, label="AI Agent")
     mcp_tool = DynamicModelMultipleChoiceField(queryset=models.MCPTool.objects.all(), required=False, label="MCP Tool")
     ai_tool = DynamicModelMultipleChoiceField(queryset=models.AITool.objects.all(), required=False, label="AI Tool")
+    mcp_prompt = DynamicModelMultipleChoiceField(
+        queryset=models.MCPPrompt.objects.all(), required=False, label="MCP Prompt"
+    )
+    mcp_resource = DynamicModelMultipleChoiceField(
+        queryset=models.MCPResource.objects.all(), required=False, label="MCP Resource"
+    )
+
+
+class AIToolApprovalForm(NautobotModelForm):  # pylint: disable=too-many-ancestors
+    """Record that a person accepted what a binding offers.
+
+    The form asks for the binding, an optional expiry, and a note. It never asks for the digest or
+    the reviewer: the record would then say whatever the person typed, which is not a record.
+    """
+
+    binding = DynamicModelChoiceField(queryset=models.AIAgentTool.objects.all(), label="AI Agent Tool")
+    expires_at = forms.DateTimeField(
+        required=False,
+        label="Expires at",
+        help_text="Leave it empty for an approval that does not expire on its own.",
+    )
+    revoked_at = forms.DateTimeField(
+        required=False,
+        label="Revoked at",
+        help_text="Fill this in to withdraw the approval. The record stays.",
+    )
+
+    class Meta:
+        """Meta attributes."""
+
+        model = models.AIToolApproval
+        fields = ["binding", "expires_at", "revoked_at", "note"]  # pylint: disable=nb-use-fields-all
+
+    def __init__(self, *args, **kwargs):
+        """Lock the binding once the row exists.
+
+        An approval names one binding. Moving it would carry a review across to a definition
+        nobody looked at.
+        """
+        super().__init__(*args, **kwargs)
+        if self.instance is not None and self.instance.present_in_database:
+            self.fields["binding"].disabled = True
+
+
+class AIToolApprovalFilterForm(NautobotFilterForm):  # pylint: disable=too-many-ancestors
+    """Filtering approvals."""
+
+    model = models.AIToolApproval
+    field_order = ["q", "agent", "binding", "is_revoked"]
+
+    q = forms.CharField(
+        required=False, label="Search", help_text="Search within the agent, the reviewer, and the note."
+    )
+    agent = DynamicModelMultipleChoiceField(queryset=models.AIAgent.objects.all(), required=False, label="AI Agent")
+    binding = DynamicModelMultipleChoiceField(
+        queryset=models.AIAgentTool.objects.all(),
+        required=False,
+        label="AI Agent Tool",
+    )
+    is_revoked = forms.NullBooleanField(required=False, widget=_boolean_select(), label="Withdrawn")
 
 
 class AIAgentSubagentForm(NautobotModelForm):  # pylint: disable=too-many-ancestors
@@ -567,6 +743,61 @@ class AISkillFilterForm(NautobotFilterForm):  # pylint: disable=too-many-ancesto
     enabled = forms.NullBooleanField(required=False, widget=_boolean_select())
 
 
+class AIUsageBudgetForm(NautobotModelForm):  # pylint: disable=too-many-ancestors
+    """Editing one AI Usage Budget."""
+
+    agent = DynamicModelChoiceField(queryset=models.AIAgent.objects.all(), required=False, label="AI Agent")
+    model = DynamicModelChoiceField(queryset=models.AIModel.objects.all(), required=False, label="AI Model")
+    tenant = DynamicModelChoiceField(queryset=Tenant.objects.all(), required=False, label="Tenant")
+
+    class Meta:
+        """Meta attributes."""
+
+        model = models.AIUsageBudget
+        fields = list(AI_USAGE_BUDGET_FIELDS)  # pylint: disable=nb-use-fields-all
+
+
+class AIUsageBudgetBulkEditForm(NautobotBulkEditForm):  # pylint: disable=too-many-ancestors
+    """Bulk editing budgets."""
+
+    pk = forms.ModelMultipleChoiceField(queryset=models.AIUsageBudget.objects.all(), widget=forms.MultipleHiddenInput)
+    description = forms.CharField(required=False, max_length=CHARFIELD_MAX_LENGTH)
+    enabled = forms.NullBooleanField(required=False, widget=_boolean_select())
+
+    class Meta:
+        """Meta attributes."""
+
+        nullable_fields = ["description"]
+
+
+class AIUsageBudgetFilterForm(NautobotFilterForm):  # pylint: disable=too-many-ancestors
+    """Filtering budgets.
+
+    `AIUsageBudget.model` collides with the `model` attribute that a filter form uses to name its
+    content type, so `__init__` adds the field for that foreign key instead.
+    """
+
+    model = models.AIUsageBudget
+    field_order = ["q", "name", "agent", "model", "tenant", "period", "enabled"]
+
+    q = forms.CharField(required=False, label="Search", help_text="Search within name or description.")
+    name = forms.CharField(required=False, max_length=CHARFIELD_MAX_LENGTH)
+    agent = DynamicModelMultipleChoiceField(queryset=models.AIAgent.objects.all(), required=False, label="AI Agent")
+    tenant = DynamicModelMultipleChoiceField(queryset=Tenant.objects.all(), required=False, label="Tenant")
+    period = forms.ChoiceField(choices=AIUsageBudgetPeriodChoices, required=False, widget=StaticSelect2())
+    enabled = forms.NullBooleanField(required=False, widget=_boolean_select())
+
+    def __init__(self, *args, **kwargs):
+        """Add the AI Model field, which cannot be declared on the class."""
+        super().__init__(*args, **kwargs)
+        self.fields["model"] = DynamicModelMultipleChoiceField(
+            queryset=models.AIModel.objects.all(),
+            required=False,
+            label="AI Model",
+        )
+        self.order_fields(self.field_order)
+
+
 class AIAgentSkillForm(NautobotModelForm):  # pylint: disable=too-many-ancestors
     """Binding one skill to one agent."""
 
@@ -601,6 +832,74 @@ class AIAgentSkillFilterForm(NautobotFilterForm):  # pylint: disable=too-many-an
     q = forms.CharField(required=False, label="Search", help_text="Search within the agent's or the skill's name.")
     agent = DynamicModelMultipleChoiceField(queryset=models.AIAgent.objects.all(), required=False, label="AI Agent")
     skill = DynamicModelMultipleChoiceField(queryset=models.AISkill.objects.all(), required=False, label="AI Skill")
+
+
+class AIAgentFallbackForm(NautobotModelForm):  # pylint: disable=too-many-ancestors
+    """Binding one fallback model to one agent."""
+
+    agent = DynamicModelChoiceField(queryset=models.AIAgent.objects.all(), label="AI Agent")
+    model = DynamicModelChoiceField(queryset=models.AIModel.objects.all(), label="AI Model")
+
+    class Meta:
+        """Meta attributes."""
+
+        model = models.AIAgentFallback
+        fields = list(AI_AGENT_FALLBACK_FIELDS)  # pylint: disable=nb-use-fields-all
+
+
+class AIAgentFallbackBulkEditForm(NautobotBulkEditForm):  # pylint: disable=too-many-ancestors
+    """Bulk editing fallback bindings."""
+
+    pk = forms.ModelMultipleChoiceField(queryset=models.AIAgentFallback.objects.all(), widget=forms.MultipleHiddenInput)
+    weight = forms.IntegerField(required=False, min_value=0)
+
+    class Meta:
+        """Meta attributes."""
+
+        nullable_fields = []
+
+
+class AIAgentFallbackFilterForm(NautobotFilterForm):  # pylint: disable=too-many-ancestors
+    """Filtering fallback bindings.
+
+    `AIAgentFallback.model` collides with the `model` attribute that a filter form uses to name its
+    content type, so `__init__` adds the field for that foreign key instead.
+    """
+
+    model = models.AIAgentFallback
+    field_order = ["q", "agent", "model"]
+
+    q = forms.CharField(required=False, label="Search", help_text="Search within the agent's or the model's name.")
+    agent = DynamicModelMultipleChoiceField(queryset=models.AIAgent.objects.all(), required=False, label="AI Agent")
+
+    def __init__(self, *args, **kwargs):
+        """Add the AI Model field, which cannot be declared on the class."""
+        super().__init__(*args, **kwargs)
+        self.fields["model"] = DynamicModelMultipleChoiceField(
+            queryset=models.AIModel.objects.all(),
+            required=False,
+            label="AI Model",
+        )
+        self.order_fields(self.field_order)
+
+
+class AIUsageRecordFilterForm(NautobotFilterForm):  # pylint: disable=too-many-ancestors
+    """Filtering usage records. There is no create or edit form: a person does not type a token count."""
+
+    model = models.AIUsageRecord
+    field_order = ["agent", "model", "thread"]
+
+    agent = DynamicModelMultipleChoiceField(queryset=models.AIAgent.objects.all(), required=False, label="AI Agent")
+    model_field = DynamicModelMultipleChoiceField(
+        queryset=models.AIModel.objects.all(),
+        required=False,
+        label="AI Model",
+    )
+    thread = DynamicModelMultipleChoiceField(
+        queryset=models.AIAgentThread.objects.all(),
+        required=False,
+        label="AI Agent Thread",
+    )
 
 
 class AIAgentThreadFilterForm(NautobotFilterForm):  # pylint: disable=too-many-ancestors

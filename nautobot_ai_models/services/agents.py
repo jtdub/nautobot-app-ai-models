@@ -15,13 +15,15 @@ This module keeps these rules:
 * **G5** - a wire name is unique within one agent. Two sources can offer one name, and a model
   given both cannot say which it meant.
 * **G6** - a Job tool starts a Job as a named user and reports. It never waits.
-* **G7** - this module builds no MCP tool. An MCP call needs an approval gate that belongs to the
-  consuming app. This module returns the binding, and the consuming app pairs it with its own
-  caller and passes the result back as `extra_tools`.
+* **G7** - this module builds no MCP tool, prompt, or resource call. An MCP call needs an approval
+  gate that belongs to the consuming app. This module returns the binding, and the consuming app
+  pairs it with its own caller and passes the result back as `extra_tools`.
 """
 
+import inspect
 import logging
 import re
+import typing
 
 from django.core.exceptions import ImproperlyConfigured
 from django.db import transaction
@@ -168,6 +170,9 @@ def _generation_overrides(ai_model, ai_agent):
     agent's overrides reach a client only here. `max_tokens` is the neutral key, and the Ollama builder
     renames it to `num_predict`.
 
+    An agent's own values beat the model's. For a fallback model the agent's own values still beat the
+    fallback's, so a fallback does not inherit the primary model's values.
+
     Args:
         ai_model: The model under build.
         ai_agent: The agent under build, or None.
@@ -175,13 +180,18 @@ def _generation_overrides(ai_model, ai_agent):
     Returns:
         dict: The parameters to apply on top of the model's own.
     """
-    source = ai_agent if ai_agent is not None else ai_model
     overrides = {}
 
-    if source.resolved_temperature is not None:
-        overrides["temperature"] = float(source.resolved_temperature)
-    if source.resolved_num_predict is not None:
-        overrides["max_tokens"] = int(source.resolved_num_predict)
+    if ai_agent is not None and ai_agent.temperature is not None:
+        overrides["temperature"] = float(ai_agent.temperature)
+    elif ai_model.resolved_temperature is not None:
+        overrides["temperature"] = float(ai_model.resolved_temperature)
+
+    if ai_agent is not None and ai_agent.num_predict is not None:
+        overrides["max_tokens"] = int(ai_agent.num_predict)
+    elif ai_model.resolved_num_predict is not None:
+        overrides["max_tokens"] = int(ai_model.resolved_num_predict)
+
     return overrides
 
 
@@ -297,6 +307,8 @@ def tool_bindings(ai_agent):
         "agent",
         "mcp_tool__mcp_server",
         "ai_tool__job",
+        "mcp_prompt__mcp_server",
+        "mcp_resource__mcp_server",
     ).order_by("weight", "pk")
     return [binding for binding in bindings if binding.target.is_available]
 
@@ -316,13 +328,31 @@ def named_bindings(ai_agent):
     return wire_names(tool_bindings(ai_agent))
 
 
-def mcp_bindings(ai_agent):
-    """Return the bindings a consuming app has to build itself (G7).
+def fallback_models(ai_agent):
+    """Return every available fallback model on this agent, in weight order.
 
-    This module cannot build an MCP tool, because an MCP call needs a gate that this app does not own.
-    It settles everything the model is told: the wire name, the description, and the schema. The
-    consuming app pairs each binding with its own caller and passes the results to `build_agent` as
-    `extra_tools`.
+    A fallback that cannot answer (a disabled model or provider) is left out, the same way
+    `tool_bindings` leaves out a disabled tool. A model that cannot answer would fail the same way
+    the primary did.
+
+    Args:
+        ai_agent: The agent to read.
+
+    Returns:
+        list: Available AIAgentFallback rows, in `weight, pk` order.
+    """
+    bindings = ai_agent.fallback_bindings.select_related("model__provider").order_by("weight", "pk")
+    return [binding for binding in bindings if binding.is_available]
+
+
+def mcp_bindings(ai_agent):
+    """Return the MCP bindings a consuming app has to build itself (G7).
+
+    This module cannot build an MCP call, because an MCP call needs a gate that this app does not
+    own. It settles everything the model is told: the wire name, the description, and the schema.
+    The consuming app pairs each binding with its own caller and passes the results to
+    `build_agent` as `extra_tools`. A prompt or a resource is another MCP kind, and the app reads
+    `binding.mcp_kind` to pick its call.
 
     Args:
         ai_agent: The agent to read.
@@ -336,9 +366,9 @@ def mcp_bindings(ai_agent):
     """
     named = {}
     for name, binding in named_bindings(ai_agent).items():
-        if binding.mcp_tool_id is None:
+        if binding.mcp_kind is None:
             continue
-        server = binding.mcp_tool.mcp_server
+        server = binding.target.mcp_server
         if server.transport not in CALLABLE_TRANSPORTS:
             raise AgentBuildError(
                 f"MCP server '{server}' is registered on the '{server.transport}' transport, which "
@@ -351,35 +381,36 @@ def mcp_bindings(ai_agent):
 def resolve_tools(ai_agent, *, user=None):
     """Turn this agent's non-MCP bindings into LangChain tools (G4, G5, G6, G7).
 
-    This function returns no MCP tool. Read those from `mcp_bindings()`, pair each one with your own
-    gated caller, then pass the results to `build_agent` as `extra_tools`.
+    This function returns no MCP binding. Read those from `mcp_bindings()`, pair each one with your
+    own gated caller, then pass the results to `build_agent` as `extra_tools`.
 
     Args:
         ai_agent: The agent to build tools for.
-        user: Who a Job tool starts its Job as. Required if the agent binds one.
+        user: Who a Job tool starts its Job as, and the user that a `takes_user` tool gets. Required
+            if the agent binds either.
 
     Returns:
         list: LangChain tools, one for each available non-MCP binding.
 
     Raises:
-        AgentBuildError: A binding names a registered tool that nothing registered, or a Job tool is
-            bound and no user was given.
+        AgentBuildError: A binding names a registered tool that nothing registered, or a Job tool or
+            a `takes_user` tool is bound and no user was given.
         ImproperlyConfigured: LangChain is not installed.
     """
     _, tool = require_langchain()
 
     resolved = []
     for name, binding in named_bindings(ai_agent).items():
-        if binding.mcp_tool_id is not None:
+        if binding.ai_tool_id is None:
             continue
         if binding.ai_tool.job_id is not None:
             resolved.append(_job_tool(binding, name, tool, user))
         else:
-            resolved.append(_registered_tool(binding, name, tool))
+            resolved.append(_registered_tool(binding, name, tool, user))
     return resolved
 
 
-def _registered_tool(binding, name, tool):
+def _registered_tool(binding, name, tool, user):
     """Build a tool from a Python callable that an app or a Git repository registered.
 
     An installed app registers its tools when Nautobot imports its module at start. A Git repository
@@ -389,12 +420,14 @@ def _registered_tool(binding, name, tool):
         binding: The AIAgentTool row.
         name: The unique wire name for this agent.
         tool: LangChain's `tool` decorator.
+        user: The user that a `takes_user` tool gets.
 
     Returns:
         A LangChain tool.
 
     Raises:
-        AgentBuildError: Nothing registered a tool under that name in this process.
+        AgentBuildError: Nothing registered a tool under that name in this process, or the tool
+            takes the user and no user was given.
     """
     registered = get_registered_tool(binding.ai_tool.name)
     if registered is None:
@@ -407,7 +440,40 @@ def _registered_tool(binding, name, tool):
             "registered in this process. Either the app that declares it is not installed, the "
             "repository it came from no longer declares it, or the row outlived its code."
         )
-    return tool(name, description=binding.wire_description)(registered.callable)
+    if not registered.takes_user:
+        return tool(name, description=binding.wire_description)(registered.callable)
+    if user is None:
+        raise AgentBuildError(
+            f"Agent '{binding.agent}' binds the tool '{registered.name}', which takes the user. "
+            "Pass user= to build_agent."
+        )
+    return tool(name, description=binding.wire_description)(_call_with_user(registered, user))
+
+
+def _call_with_user(registered, user):
+    """Return a callable that gives a `takes_user` tool the build user.
+
+    The callable carries the signature and the resolved type hints of the registered callable without
+    `user`, so LangChain infers a schema that pydantic validates. LangChain validates the arguments,
+    and the agent loop gives a validation error back to the model. The callable drops each argument
+    that is not in the schema, so a `user` from the model never arrives.
+    """
+    allowed = registered.argument_schema.get("properties", {})
+
+    def call(**arguments):
+        given = {key: value for key, value in arguments.items() if key in allowed}
+        return registered.callable(**given, user=user)
+
+    signature = inspect.signature(registered.callable, eval_str=True)
+    call.__signature__ = signature.replace(
+        parameters=[parameter for key, parameter in signature.parameters.items() if key != "user"]
+    )
+    call.__annotations__ = {
+        key: value for key, value in typing.get_type_hints(registered.callable).items() if key != "user"
+    }
+    call.__name__ = registered.callable.__name__
+    call.__doc__ = registered.callable.__doc__
+    return call
 
 
 def _job_tool(binding, name, tool, user):
@@ -550,11 +616,20 @@ def build_agent(ai_agent, *, extra_tools=(), checkpointer=None, user=None):
 
     _check_names_are_unique(ai_agent, tools)
 
+    primary = chat_model_for(ai_agent.model, ai_agent=ai_agent)
+    fallbacks = [chat_model_for(binding.model, ai_agent=ai_agent) for binding in fallback_models(ai_agent)]
+    middleware = ()
+    if fallbacks:
+        from langchain.agents.middleware import ModelFallbackMiddleware  # pylint: disable=import-outside-toplevel
+
+        middleware = [ModelFallbackMiddleware(*fallbacks)]
+
     return create_agent(
-        model=chat_model_for(ai_agent.model, ai_agent=ai_agent),
+        model=primary,
         tools=tools,
         system_prompt=ai_agent.system_prompt,
         checkpointer=checkpointer,
+        middleware=middleware,
     )
 
 

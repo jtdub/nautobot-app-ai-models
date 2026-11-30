@@ -11,6 +11,7 @@ test, because the argument schema comes from it, and a body that used it would p
 from nautobot.apps.testing import TestCase
 
 from nautobot_ai_models import tools
+from nautobot_ai_models.integrations import canonical_digest
 from nautobot_ai_models.tests.scaffolding import EmptyRegistryMixin
 
 
@@ -120,6 +121,68 @@ class RegistrationTest(EmptyRegistryMixin, TestCase):
         handed = tools.registered_tools()
         handed.clear()
         self.assertIsNotNone(tools.get_registered_tool("sample"))
+
+
+class TakesUserTest(EmptyRegistryMixin, TestCase):
+    """Test `register_ai_tool(takes_user=True)`."""
+
+    def test_takes_user_hides_the_user_parameter_from_the_schema(self):
+        """The build supplies the user. The model must not see it or send it."""
+
+        @tools.register_ai_tool(writable=False, takes_user=True)
+        def list_labs(status: str, *, user) -> str:
+            """List the labs that the user can view."""
+
+        registered = tools.get_registered_tool("list_labs")
+        self.assertTrue(registered.takes_user)
+        self.assertEqual(
+            registered.argument_schema,
+            {"type": "object", "properties": {"status": {"type": "string"}}, "required": ["status"]},
+        )
+
+    def test_takes_user_refuses_a_callable_without_a_keyword_only_user(self):
+        """A positional `user`, no `user`, or an unreadable signature cannot take the build user safely."""
+
+        def no_user(status: str) -> str:
+            """List labs."""
+
+        def positional_user(user, status: str) -> str:
+            """List labs."""
+
+        def unresolved_hint(lab: "MissingLab", *, user) -> str:  # noqa: F821
+            """List labs."""
+
+        cases = (
+            (no_user, "keyword-only"),
+            (positional_user, "keyword-only"),
+            (unresolved_hint, "cannot read the signature"),
+        )
+        for target, message in cases:
+            with self.subTest(target=target.__name__):
+                with self.assertRaises(ValueError) as raised:
+                    tools.register_ai_tool(target, writable=False, takes_user=True)
+                self.assertIn(message, str(raised.exception))
+                self.assertIsNone(tools.get_registered_tool(target.__name__))
+
+    def test_tool_without_takes_user_keeps_its_schema_and_fingerprint(self):
+        """A sync disables a tool whose fingerprint moves, so the default must not move it."""
+
+        @tools.register_ai_tool(writable=False)
+        def lookup(hostname: str, user: str = "") -> str:
+            """Look up one device."""
+
+        registered = tools.get_registered_tool("lookup")
+        schema = {
+            "type": "object",
+            "properties": {"hostname": {"type": "string"}, "user": {"type": "string"}},
+            "required": ["hostname"],
+        }
+        self.assertFalse(registered.takes_user)
+        self.assertEqual(registered.argument_schema, schema)
+        self.assertEqual(
+            registered.definition_fingerprint,
+            canonical_digest({"name": "lookup", "description": "Look up one device.", "argument_schema": schema}),
+        )
 
 
 class FingerprintTest(EmptyRegistryMixin, TestCase):

@@ -3,25 +3,40 @@
 The builder claims that it assembles and does not run. These tests make that claim checkable:
 they build agents and assert that nothing was called.
 
-No test here needs LangChain installed. Each test either reads a function that does not touch
-it, or asserts the refusal a deployment without the extra gets.
+Only `TakesUserLangChainTest` needs LangChain installed, and it skips without it. Each other test
+either reads a function that does not touch it, or asserts the refusal a deployment without the
+extra gets.
 """
 
 import ast
+import importlib.util
 import uuid
+from decimal import Decimal
 from pathlib import Path
-from unittest import mock
+from unittest import mock, skipUnless
 
 from django.core.exceptions import ImproperlyConfigured
 from nautobot.apps.testing import TestCase
 from nautobot.extras.models import Job
 
-from nautobot_ai_models.choices import AIProviderTypeChoices, MCPTransportChoices
-from nautobot_ai_models.models import AIAgent, AIAgentTool, AITool
+from nautobot_ai_models import tools
+from nautobot_ai_models.choices import AIProviderTypeChoices, AIToolKindChoices, MCPTransportChoices
+from nautobot_ai_models.models import (
+    AIAgent,
+    AIAgentFallback,
+    AIAgentTool,
+    AIModel,
+    AITool,
+    MCPPrompt,
+    MCPResource,
+)
 from nautobot_ai_models.services import agents
 from nautobot_ai_models.tests import fixtures
+from nautobot_ai_models.tests.scaffolding import EmptyRegistryMixin, passthrough_tool, spare_agent
 
 SERVICE_PATH = Path(agents.__file__)
+
+LANGCHAIN_INSTALLED = importlib.util.find_spec("langchain_core") is not None
 
 
 def own_body_nodes(node):
@@ -204,6 +219,132 @@ class MCPBindingsTest(TestCase):
             agents.mcp_bindings(agent)
         self.assertIn("stdio", str(raised.exception))
 
+    def test_prompt_and_resource_bindings_are_returned_with_the_tools(self):
+        """A prompt or a resource is another MCP kind the consuming app has to build."""
+        agent = AIAgent.objects.get(name="Test Skills Agent")
+        fixtures.create_mcpprompt()
+        fixtures.create_mcpresource()
+        AIAgentTool.objects.create(agent=agent, mcp_prompt=MCPPrompt.objects.first())
+        AIAgentTool.objects.create(agent=agent, mcp_resource=MCPResource.objects.first())
+
+        bindings = agents.mcp_bindings(agent)
+        self.assertEqual({binding.mcp_kind for binding in bindings.values()}, {"prompt", "resource"})
+        for binding in bindings.values():
+            self.assertIsNotNone(binding.target.mcp_server_id)
+
+    def test_resolve_tools_leaves_out_every_mcp_kind(self):
+        """A prompt or resource binding is skipped, never crashed on."""
+        agent = AIAgent.objects.get(name="Test Skills Agent")
+        fixtures.create_mcpprompt()
+        fixtures.create_mcpresource()
+        AIAgentTool.objects.create(agent=agent, mcp_prompt=MCPPrompt.objects.first())
+        AIAgentTool.objects.create(agent=agent, mcp_resource=MCPResource.objects.first())
+
+        def tool(name, description=None):  # pylint: disable=unused-argument
+            return lambda func: func
+
+        with mock.patch.object(agents, "require_langchain", return_value=(None, tool)):
+            self.assertEqual(agents.resolve_tools(agent), [])
+
+
+class FallbackModelsTest(TestCase):
+    """A built agent moves to a fallback model when the primary fails."""
+
+    @classmethod
+    def setUpTestData(cls):
+        """Create an agent with one fallback binding and one spare chat model."""
+        fixtures.create_aiagent()
+        agent = AIAgent.objects.get(name="Test Supervisor")
+        fallback = AIModel.objects.exclude(pk=agent.model_id).filter(kind="chat").first()
+        AIAgentFallback.objects.create(agent=agent, model=fallback)
+        cls.spare = AIModel.objects.create(
+            provider=fallback.provider,
+            name="Test Fallback Spare",
+            description="A second fallback for the order test.",
+            kind="chat",
+        )
+
+    def test_fallback_models_return_the_available_bindings_in_weight_order(self):
+        """Lower weight comes first, the same rule as every other binding."""
+        agent = AIAgent.objects.get(name="Test Supervisor")
+        first = AIAgentFallback.objects.first()
+        second = AIAgentFallback.objects.create(agent=agent, model=self.spare, weight=50)
+
+        self.assertEqual([binding.pk for binding in agents.fallback_models(agent)], [second.pk, first.pk])
+
+    def test_fallback_models_skip_an_unavailable_binding(self):
+        """A disabled model is left out, as `tool_bindings` leaves out a disabled tool."""
+        agent = AIAgent.objects.get(name="Test Supervisor")
+        binding = AIAgentFallback.objects.first()
+        binding.model.enabled = False
+        binding.model.save()
+
+        self.assertEqual(agents.fallback_models(agent), [])
+
+    def test_generation_overrides_prefer_the_agent_tuning_else_the_model(self):
+        """A fallback gets the agent's own values, not the primary model's."""
+        agent = AIAgent.objects.get(name="Test Supervisor")
+        fallback = AIAgentFallback.objects.first().model
+        agent.temperature = Decimal("0.40")
+        agent.num_predict = 99
+
+        self.assertEqual(
+            agents._generation_overrides(fallback, agent),  # pylint: disable=protected-access
+            {"temperature": 0.4, "max_tokens": 99},
+        )
+
+        agent.temperature = None
+        agent.num_predict = None
+        fallback.temperature = Decimal("0.70")
+        fallback.num_predict = 42
+        fallback.save()
+
+        self.assertEqual(
+            agents._generation_overrides(fallback, agent),  # pylint: disable=protected-access
+            {"temperature": 0.7, "max_tokens": 42},
+        )
+
+    def test_build_agent_passes_the_fallback_middleware(self):
+        """The primary stays as `model=`, and the fallbacks ride in the middleware."""
+        agent = AIAgent.objects.get(name="Test Supervisor")
+        captured = {}
+        primary_client = mock.Mock()
+        fallback_client = mock.Mock()
+
+        def fake_create_agent(**kwargs):
+            captured.update(kwargs)
+            return "agent"
+
+        def fake_chat_model_for(model, **kwargs):
+            if model == agent.model:
+                return primary_client
+            return fallback_client
+
+        with mock.patch.object(agents, "require_langchain", return_value=(fake_create_agent, mock.Mock())):
+            with mock.patch.object(agents, "chat_model_for", side_effect=fake_chat_model_for):
+                agents.build_agent(agent)
+
+        self.assertIs(captured["model"], primary_client)
+        self.assertEqual(len(captured["middleware"]), 1)
+        self.assertEqual(captured["middleware"][0].models, [fallback_client])
+
+    def test_build_agent_passes_no_middleware_without_fallbacks(self):
+        """An agent with no fallbacks builds exactly as before."""
+        agent = AIAgent.objects.get(name="Test Skills Agent")
+        captured = {}
+        primary_client = mock.Mock()
+
+        def fake_create_agent(**kwargs):
+            captured.update(kwargs)
+            return "agent"
+
+        with mock.patch.object(agents, "require_langchain", return_value=(fake_create_agent, mock.Mock())):
+            with mock.patch.object(agents, "chat_model_for", return_value=primary_client):
+                agents.build_agent(agent)
+
+        self.assertEqual(captured["middleware"], ())
+        self.assertIs(captured["model"], primary_client)
+
 
 class RefusalTest(TestCase):
     """Rule G3, and the refusals that come before anything is assembled."""
@@ -258,8 +399,6 @@ class ChatModelTest(TestCase):
 
     def test_an_addressed_provider_needs_a_url(self):
         """Ollama is an address, not a service. Without one a client falls back elsewhere."""
-        from nautobot_ai_models.models import AIModel  # pylint: disable=import-outside-toplevel
-
         model = AIModel.objects.filter(provider__provider_type=AIProviderTypeChoices.OLLAMA).first()
         integration = model.provider.external_integration
         integration.remote_url = ""
@@ -387,3 +526,140 @@ class UniqueToolNameTest(TestCase):
         taken = {"expert"}
 
         self.assertEqual(agents.wire_unique("expert", "specialist", taken), "expert_2")
+
+
+def whoami(hostname: str, *, user) -> str:
+    """Say who asked about a host."""
+    return f"{hostname} for {user}"
+
+
+def count_type(count: int, *, user) -> str:
+    """Name the type of the count that arrives."""
+    return f"{type(count).__name__} {count} for {user}"
+
+
+def scaled_amount(amount: "Decimal", *, user) -> str:
+    """Name the type of the amount that arrives."""
+    return f"{type(amount).__name__} {amount} for {user}"
+
+
+class TakesUserTestCase(EmptyRegistryMixin, TestCase):
+    """An agent bound to one registered tool that takes the build user."""
+
+    tool_function = staticmethod(whoami)
+
+    def setUp(self):
+        """Register `tool_function` with `takes_user=True` and bind it to a spare agent."""
+        super().setUp()
+        fixtures.create_aimodel()
+        tools.register_ai_tool(self.tool_function, writable=False, takes_user=True)
+        registered = tools.get_registered_tool(self.tool_function.__name__)
+        ai_tool = AITool.objects.create(
+            name=registered.name,
+            description=registered.description,
+            argument_schema=registered.argument_schema,
+            kind=AIToolKindChoices.REGISTERED,
+            module=registered.module,
+            writable=False,
+            advertised_read_only=True,
+            definition_fingerprint=registered.definition_fingerprint,
+        )
+        self.agent = spare_agent("Test User Agent")
+        AIAgentTool.objects.create(agent=self.agent, ai_tool=ai_tool)
+
+    def resolve(self, **kwargs):
+        """Return the one tool that `resolve_tools` builds, with no LangChain wrapper."""
+        with mock.patch.object(agents, "require_langchain", return_value=(None, passthrough_tool)):
+            return agents.resolve_tools(self.agent, **kwargs)[0]
+
+
+class TakesUserTest(TakesUserTestCase):  # pylint: disable=too-many-ancestors
+    """Test `_registered_tool` with a tool that takes the build user (AC-8, AC-9)."""
+
+    def test_registered_tool_gets_the_build_user(self):
+        """The tool filters by the user that the consuming app built the agent for."""
+        call = self.resolve(user=self.user)
+
+        self.assertEqual(call(hostname="dfw-core-01"), f"dfw-core-01 for {self.user}")
+
+    def test_model_supplied_user_is_dropped(self):
+        """A model that sends `user` cannot act as somebody else."""
+        call = self.resolve(user=self.user)
+
+        self.assertEqual(call(hostname="dfw-core-01", user="admin"), f"dfw-core-01 for {self.user}")
+
+    def test_unknown_argument_is_dropped(self):
+        """A key that is not in the schema does not reach the callable."""
+        call = self.resolve(user=self.user)
+
+        self.assertEqual(call(hostname="dfw-core-01", verbose=True), f"dfw-core-01 for {self.user}")
+
+    def test_resolve_tools_without_user_refuses_a_tool_that_takes_user(self):
+        """A tool that filters by the user has nobody to filter by."""
+        with self.assertRaises(agents.AgentBuildError) as raised:
+            self.resolve()
+
+        self.assertIn("user=", str(raised.exception))
+
+
+@skipUnless(LANGCHAIN_INSTALLED, "The agents extra is not installed.")
+class TakesUserLangChainTest(TakesUserTestCase):  # pylint: disable=too-many-ancestors
+    """Test the LangChain tool that `_registered_tool` builds for a tool that takes the user."""
+
+    def test_langchain_tool_arguments_do_not_include_user(self):
+        """The model reads the tool arguments, so `user` must not be one of them."""
+        built = agents.resolve_tools(self.agent, user=self.user)[0]
+
+        self.assertEqual(set(built.args), {"hostname"})
+        self.assertEqual(built.invoke({"hostname": "dfw-core-01"}), f"dfw-core-01 for {self.user}")
+
+    def test_missing_argument_gives_the_model_an_error_message(self):
+        """The model reads the error and can call again. A traceback tells it nothing."""
+        from langchain_core.messages import AIMessage  # pylint: disable=import-outside-toplevel
+        from langgraph.graph import START, MessagesState, StateGraph  # pylint: disable=import-outside-toplevel
+        from langgraph.prebuilt import ToolNode  # pylint: disable=import-outside-toplevel
+
+        built = agents.resolve_tools(self.agent, user=self.user)[0]
+        graph = StateGraph(MessagesState)
+        graph.add_node("tools", ToolNode([built]))
+        graph.add_edge(START, "tools")
+        call = {"name": built.name, "args": {"user": "admin"}, "id": "call-1"}
+
+        reply = graph.compile().invoke({"messages": [AIMessage(content="", tool_calls=[call])]})["messages"][-1]
+
+        self.assertEqual(reply.status, "error")
+        self.assertIn("hostname", reply.content)
+
+
+@skipUnless(LANGCHAIN_INSTALLED, "The agents extra is not installed.")
+class TakesUserTypedArgumentTest(TakesUserTestCase):  # pylint: disable=too-many-ancestors
+    """Test that LangChain validates the arguments of a tool that takes the user."""
+
+    tool_function = staticmethod(count_type)
+
+    def test_langchain_converts_a_string_to_the_annotated_int(self):
+        """A model can send "5" for an `int`, and the callable must get the int 5."""
+        built = agents.resolve_tools(self.agent, user=self.user)[0]
+
+        self.assertEqual(set(built.args), {"count"})
+        self.assertEqual(built.args["count"]["type"], "integer")
+        self.assertEqual(built.invoke({"count": "5"}), f"int 5 for {self.user}")
+
+    def test_model_supplied_user_is_dropped_through_langchain(self):
+        """A `user` from the model does not reach the callable through the LangChain tool."""
+        built = agents.resolve_tools(self.agent, user=self.user)[0]
+
+        self.assertEqual(built.invoke({"count": "5", "user": "admin"}), f"int 5 for {self.user}")
+
+
+@skipUnless(LANGCHAIN_INSTALLED, "The agents extra is not installed.")
+class TakesUserStringAnnotationTest(TakesUserTestCase):  # pylint: disable=too-many-ancestors
+    """Test a tool that takes the user and names its types in strings."""
+
+    tool_function = staticmethod(scaled_amount)
+
+    def test_string_annotation_resolves_in_the_module_of_the_tool(self):
+        """The service module does not import `Decimal`, so the build must read the tool's module."""
+        built = agents.resolve_tools(self.agent, user=self.user)[0]
+
+        self.assertEqual(built.invoke({"amount": "1.5"}), f"Decimal 1.5 for {self.user}")

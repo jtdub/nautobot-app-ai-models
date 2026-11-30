@@ -42,6 +42,24 @@ to decide whether to call the tool. The argument schema comes from the type hint
 
 Pass `writable=True` when calling the function changes something. There is no default.
 
+## Get the user
+
+To show only the objects that the user can view, pass `takes_user=True`. Add a keyword-only
+parameter `user`:
+
+```python
+@register_ai_tool(writable=False, takes_user=True)
+def site_device_count(site: str, *, user) -> str:
+    """Count the devices at one site that you can view. Send the site name."""
+    from nautobot.dcim.models import Device
+
+    devices = Device.objects.restrict(user, "view").filter(location__name=site)
+    return f"{devices.count()} devices at {site}"
+```
+
+The tool gets the user of the agent build. The model does not see `user` and cannot send it. See
+[AI Tool](../models/aitool.md#get-the-user).
+
 ## Add the repository
 
 1. Go to **Extensibility > Git Repositories** and add a repository.

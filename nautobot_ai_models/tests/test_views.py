@@ -1,39 +1,23 @@
 """Unit tests for views."""
 
 import uuid
+from decimal import Decimal
+from unittest import skip
 
 from django.urls import NoReverseMatch, reverse
 from nautobot.apps.testing import TestCase, ViewTestCases
 
-from nautobot_ai_models import models
+from nautobot_ai_models import models, views
 from nautobot_ai_models.choices import (
     AIAgentPatternChoices,
     AIModelKindChoices,
     AIProviderTypeChoices,
+    AIUsageBudgetPeriodChoices,
     MCPTransportChoices,
     SubagentInputModeChoices,
 )
 from nautobot_ai_models.tests import fixtures
-
-
-def spare_agent(name):
-    """Create an agent with no bindings, for a form payload that must not collide.
-
-    Every pair the fixtures make is already taken, and each binding model allows one row per pair.
-    A fresh agent leaves every pair free and can take part in no cycle.
-
-    Args:
-        name: The agent's name.
-
-    Returns:
-        AIAgent: The saved agent.
-    """
-    return models.AIAgent.objects.create(
-        name=name,
-        description=f"{name}. Give it a hostname.",
-        system_prompt="You answer from tools only.",
-        model=models.AIModel.objects.filter(kind=AIModelKindChoices.CHAT).first(),
-    )
+from nautobot_ai_models.tests.scaffolding import spare_agent
 
 
 class AIProviderViewTest(ViewTestCases.OrganizationalObjectViewTestCase):
@@ -151,6 +135,48 @@ class MCPToolViewTest(ViewTestCases.OrganizationalObjectViewTestCase):
             "enabled": False,
             "writable": False,
         }
+
+
+class MCPResourceViewTest(ViewTestCases.OrganizationalObjectViewTestCase):
+    # pylint: disable=too-many-ancestors
+    """Test the MCPResource views."""
+
+    model = models.MCPResource
+    bulk_edit_data = {"enabled": False}
+
+    @classmethod
+    def setUpTestData(cls):
+        """Create test data and the form payloads the generic view tests post."""
+        fixtures.create_mcpresource()
+        server = models.MCPServer.objects.first()
+        cls.form_data = {
+            "mcp_server": server.pk,
+            "uri": "nautobot://view/test",
+            "name": "view_test",
+            "enabled": True,
+        }
+        cls.update_data = {
+            "mcp_server": server.pk,
+            "uri": "nautobot://view/test-updated",
+            "name": "view_test",
+            "enabled": True,
+        }
+
+
+class MCPPromptViewTest(ViewTestCases.OrganizationalObjectViewTestCase):
+    # pylint: disable=too-many-ancestors
+    """Test the MCPPrompt views."""
+
+    model = models.MCPPrompt
+    bulk_edit_data = {"enabled": False}
+
+    @classmethod
+    def setUpTestData(cls):
+        """Create test data and the form payloads the generic view tests post."""
+        fixtures.create_mcpprompt()
+        server = models.MCPServer.objects.first()
+        cls.form_data = {"mcp_server": server.pk, "name": "view_test", "enabled": True}
+        cls.update_data = {"mcp_server": server.pk, "name": "view_test_updated", "enabled": True}
 
 
 class AIToolViewTest(ViewTestCases.OrganizationalObjectViewTestCase):
@@ -298,6 +324,34 @@ class AISkillViewTest(ViewTestCases.OrganizationalObjectViewTestCase):
         }
 
 
+class AIUsageBudgetViewTest(ViewTestCases.OrganizationalObjectViewTestCase):
+    # pylint: disable=too-many-ancestors
+    """Test the AIUsageBudget views."""
+
+    model = models.AIUsageBudget
+    bulk_edit_data = {"enabled": False}
+
+    @classmethod
+    def setUpTestData(cls):
+        """Create test data and the form payloads the generic view tests post."""
+        fixtures.create_aiusagebudget()
+        agent = spare_agent("View Test Budget Agent")
+        cls.form_data = {
+            "name": "view_test_budget",
+            "agent": agent.pk,
+            "period": AIUsageBudgetPeriodChoices.DAY,
+            "cost_limit": Decimal("10.0000"),
+            "enabled": True,
+        }
+        cls.update_data = {
+            "name": "view_test_budget",
+            "agent": agent.pk,
+            "period": AIUsageBudgetPeriodChoices.DAY,
+            "cost_limit": Decimal("5.0000"),
+            "enabled": False,
+        }
+
+
 class AIAgentSkillViewTest(ViewTestCases.OrganizationalObjectViewTestCase):
     # pylint: disable=too-many-ancestors
     """Test the AIAgentSkill views."""
@@ -313,6 +367,68 @@ class AIAgentSkillViewTest(ViewTestCases.OrganizationalObjectViewTestCase):
         skills = list(models.AISkill.objects.filter(enabled=True).order_by("name"))
         cls.form_data = {"agent": agent.pk, "skill": skills[0].pk, "weight": 100}
         cls.update_data = {"agent": agent.pk, "skill": skills[1].pk, "weight": 150}
+
+
+class AIAgentFallbackViewTest(ViewTestCases.OrganizationalObjectViewTestCase):
+    # pylint: disable=too-many-ancestors
+    """Test the AIAgentFallback views."""
+
+    model = models.AIAgentFallback
+    bulk_edit_data = {"weight": 200}
+
+    @classmethod
+    def setUpTestData(cls):
+        """Create test data and the form payloads the generic view tests post."""
+        fixtures.create_aiagentfallback()
+        agent = spare_agent("View Test Fallback Agent")
+        spare = models.AIModel.objects.exclude(pk=agent.model_id).filter(kind=AIModelKindChoices.CHAT).first()
+        cls.form_data = {"agent": agent.pk, "model": spare.pk, "weight": 100}
+        cls.update_data = {"agent": agent.pk, "model": spare.pk, "weight": 150}
+
+
+class AIToolApprovalViewTest(ViewTestCases.OrganizationalObjectViewTestCase):
+    # pylint: disable=too-many-ancestors
+    """Test the AIToolApproval views."""
+
+    model = models.AIToolApproval
+    bulk_edit_data = {"note": "Reviewed in the quarterly pass."}
+
+    @classmethod
+    def setUpTestData(cls):
+        """Create test data and the form payloads the generic view tests post."""
+        fixtures.create_aitoolapproval()
+        spare = [binding for binding in models.AIAgentTool.objects.all() if not binding.approvals.exists()]
+        cls.form_data = {"binding": spare[0].pk, "note": "Approved through the form."}
+        cls.update_data = {"note": "Renewed after a second read."}
+
+
+class AIUsageRecordViewTest(
+    ViewTestCases.GetObjectViewTestCase,
+    ViewTestCases.ListObjectsViewTestCase,
+    ViewTestCases.DeleteObjectViewTestCase,
+    ViewTestCases.BulkDeleteObjectsViewTestCase,
+):
+    # pylint: disable=too-many-ancestors
+    """Test the AIUsageRecord views.
+
+    Read and delete only. A person does not type a token count, so there is no add or edit view to
+    test.
+    """
+
+    model = models.AIUsageRecord
+
+    @classmethod
+    def setUpTestData(cls):
+        """Create test data for the AIUsageRecord views."""
+        fixtures.create_aiusagerecord()
+
+    @skip("A BaseModel carries no NotesMixin, so there is no notes route for this to reach.")
+    def test_custom_actions(self):
+        """The generic suite reaches a notes view that only a change-logged model has.
+
+        This model is a `BaseModel` on purpose: a row lands on every model call, and a note on one
+        of them is not a thing anybody writes. Every other case in this suite runs.
+        """
 
 
 class AIAgentThreadViewTest(
@@ -383,6 +499,12 @@ class RefusedViewTest(TestCase):
             "aiagentthread_import",
             "aiagentthread_bulk_edit",
         )
+
+    def test_a_usage_record_has_no_notes_view(self):
+        """A usage record has no notes, so the notes page could only fail."""
+        self.assert_not_routed("aiusagerecord_notes")
+        extra_actions = [action.__name__ for action in views.AIUsageRecordUIViewSet.get_extra_actions()]
+        self.assertNotIn("notes", extra_actions)
 
     def test_a_thread_is_still_read_and_deleted(self):
         """Deleting one is the only thing anybody does to it."""
