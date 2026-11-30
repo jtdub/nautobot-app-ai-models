@@ -39,6 +39,11 @@ def spare_agent(name):
     )
 
 
+def passthrough_tool(name, description=None, args_schema=None):  # pylint: disable=unused-argument
+    """Stand in for LangChain's `tool` decorator and return the callable unchanged."""
+    return lambda func: func
+
+
 class RegistryAPIPayloadsMixin:  # pylint: disable=too-few-public-methods
     """Build the payload attributes `APIViewTestCases.APIViewTestCase` reads."""
 

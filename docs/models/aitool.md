@@ -43,6 +43,32 @@ A tool of kind `git` comes from a Git repository instead of an installed app. It
 same way, in an `ai_tools` module that the repository carries, and the repository sync writes the
 record. See [Tools from a Git Repository](../user/git_tools.md).
 
+## Get the user
+
+A tool can show only the objects that the user can view. Pass `takes_user=True`, and add a
+keyword-only parameter `user`:
+
+```python
+from nautobot.dcim.models import Device
+
+from nautobot_ai_models.tools import register_ai_tool
+
+
+@register_ai_tool(writable=False, takes_user=True)
+def count_devices(site: str, *, user) -> str:
+    """Count the devices at one site that you can view. Send the site name."""
+    devices = Device.objects.restrict(user, "view").filter(location__name=site)
+    return f"{devices.count()} devices at {site}"
+```
+
+- The tool gets the user that the consuming app gave to `build_agent(..., user=...)`.
+- The argument schema does not show `user`, so the model cannot send it. The tool drops a `user`
+  value from the model, and each argument that is not in the schema.
+- A build with no user raises `AgentBuildError`.
+- Registration raises `ValueError` if `user` is not a keyword-only parameter, or if a type hint cannot be read.
+
+A tool without `takes_user` keeps its schema and its digest.
+
 ## Fields
 
 | Field | Type | Required | Description |

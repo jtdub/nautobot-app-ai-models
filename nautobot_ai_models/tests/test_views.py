@@ -7,7 +7,7 @@ from unittest import skip
 from django.urls import NoReverseMatch, reverse
 from nautobot.apps.testing import TestCase, ViewTestCases
 
-from nautobot_ai_models import models
+from nautobot_ai_models import models, views
 from nautobot_ai_models.choices import (
     AIAgentPatternChoices,
     AIModelKindChoices,
@@ -499,6 +499,12 @@ class RefusedViewTest(TestCase):
             "aiagentthread_import",
             "aiagentthread_bulk_edit",
         )
+
+    def test_a_usage_record_has_no_notes_view(self):
+        """A usage record has no notes, so the notes page could only fail."""
+        self.assert_not_routed("aiusagerecord_notes")
+        extra_actions = [action.__name__ for action in views.AIUsageRecordUIViewSet.get_extra_actions()]
+        self.assertNotIn("notes", extra_actions)
 
     def test_a_thread_is_still_read_and_deleted(self):
         """Deleting one is the only thing anybody does to it."""

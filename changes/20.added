@@ -1,0 +1,1 @@
+Added the takes_user option to register_ai_tool. The tool then gets the user of the agent, and the model does not see it.
