@@ -1,1 +1,0 @@
-Fixed the error on the Notes page of an AI Usage Record under Nautobot 3.2.8. A usage record has no notes, so the page is gone.
