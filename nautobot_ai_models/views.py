@@ -755,9 +755,13 @@ class AIUsageRecordUIViewSet(NautobotUIViewSet):
 
     Read and delete only, the same as the thread views and for the same reason: this app makes no
     model call, so it has nothing to record. A consuming app writes these over the REST API.
+
+    The record has no notes, so `notes = None` removes the notes action that the base ViewSet
+    supplies. The router builds no route for it, and `get_extra_actions()` does not list it.
     """
 
     unsupported_actions = ("create", "update", "bulk_create", "bulk_update", "bulk_rename")
+    notes = None
     action_buttons = ("export",)
 
     filterset_class = filters.AIUsageRecordFilterSet
