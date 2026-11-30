@@ -533,15 +533,22 @@ def whoami(hostname: str, *, user) -> str:
     return f"{hostname} for {user}"
 
 
+def count_type(count: int, *, user) -> str:
+    """Name the type of the count that arrives."""
+    return f"{type(count).__name__} {count} for {user}"
+
+
 class TakesUserTestCase(EmptyRegistryMixin, TestCase):
     """An agent bound to one registered tool that takes the build user."""
 
+    tool_function = staticmethod(whoami)
+
     def setUp(self):
-        """Register `whoami` with `takes_user=True` and bind it to a spare agent."""
+        """Register `tool_function` with `takes_user=True` and bind it to a spare agent."""
         super().setUp()
         fixtures.create_aimodel()
-        tools.register_ai_tool(whoami, writable=False, takes_user=True)
-        registered = tools.get_registered_tool("whoami")
+        tools.register_ai_tool(self.tool_function, writable=False, takes_user=True)
+        registered = tools.get_registered_tool(self.tool_function.__name__)
         ai_tool = AITool.objects.create(
             name=registered.name,
             description=registered.description,
@@ -606,3 +613,24 @@ class TakesUserLangChainTest(TakesUserTestCase):  # pylint: disable=too-many-anc
 
         self.assertEqual(set(built.args), {"hostname"})
         self.assertEqual(built.invoke({"hostname": "dfw-core-01"}), f"dfw-core-01 for {self.user}")
+
+
+@skipUnless(LANGCHAIN_INSTALLED, "The agents extra is not installed.")
+class TakesUserTypedArgumentTest(TakesUserTestCase):  # pylint: disable=too-many-ancestors
+    """Test that LangChain validates the arguments of a tool that takes the user."""
+
+    tool_function = staticmethod(count_type)
+
+    def test_langchain_converts_a_string_to_the_annotated_int(self):
+        """A model can send "5" for an `int`, and the callable must get the int 5."""
+        built = agents.resolve_tools(self.agent, user=self.user)[0]
+
+        self.assertEqual(set(built.args), {"count"})
+        self.assertEqual(built.args["count"]["type"], "integer")
+        self.assertEqual(built.invoke({"count": "5"}), f"int 5 for {self.user}")
+
+    def test_model_supplied_user_is_dropped_through_langchain(self):
+        """A `user` from the model does not reach the callable through the LangChain tool."""
+        built = agents.resolve_tools(self.agent, user=self.user)[0]
+
+        self.assertEqual(built.invoke({"count": "5", "user": "admin"}), f"int 5 for {self.user}")

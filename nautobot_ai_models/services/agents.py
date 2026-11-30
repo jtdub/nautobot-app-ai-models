@@ -20,6 +20,7 @@ This module keeps these rules:
   pairs it with its own caller and passes the result back as `extra_tools`.
 """
 
+import inspect
 import logging
 import re
 
@@ -445,16 +446,15 @@ def _registered_tool(binding, name, tool, user):
             f"Agent '{binding.agent}' binds the tool '{registered.name}', which takes the user. "
             "Pass user= to build_agent."
         )
-    return tool(name, description=binding.wire_description, args_schema=registered.argument_schema)(
-        _call_with_user(registered, user)
-    )
+    return tool(name, description=binding.wire_description)(_call_with_user(registered, user))
 
 
 def _call_with_user(registered, user):
     """Return a callable that gives a `takes_user` tool the build user.
 
-    The callable drops each argument that is not in the schema, so a `user` from the model never
-    arrives. A missing required argument returns a message for the model.
+    The callable carries the signature of the registered callable without `user`, so LangChain
+    infers a schema that pydantic validates. It drops each argument that is not in the schema, so a
+    `user` from the model never arrives. A missing required argument returns a message for the model.
     """
     allowed = registered.argument_schema.get("properties", {})
     required = registered.argument_schema.get("required", [])
@@ -466,6 +466,15 @@ def _call_with_user(registered, user):
             return f"Missing argument: {', '.join(missing)}."
         return registered.callable(**given, user=user)
 
+    signature = inspect.signature(registered.callable)
+    call.__signature__ = signature.replace(
+        parameters=[parameter for key, parameter in signature.parameters.items() if key != "user"]
+    )
+    call.__annotations__ = {
+        key: value for key, value in getattr(registered.callable, "__annotations__", {}).items() if key != "user"
+    }
+    call.__name__ = registered.callable.__name__
+    call.__doc__ = registered.callable.__doc__
     return call
 
 
