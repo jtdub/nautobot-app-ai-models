@@ -117,13 +117,9 @@ provider like this:
 | **Headers** of the External Integration | `{"x-opencode-session": "nautobot-{{ obj.name }}"}` |
 | Secrets Group of the External Integration | The OpenCode Go API key, as a `token` secret. See [Credentials](#credentials). |
 
-Two parts of the app send these Headers:
-
-- The **Discover AI Models** Job.
-- The chat model that `build_agent()` makes for an agent.
-
-Each renders a header value as a Jinja2 template, with `obj` set to the AI Provider. An MCP Server
-uses the Headers of its own External Integration.
+The **Discover AI Models** Job and the chat model that `build_agent()` makes both send these
+Headers. Each renders a header value as a Jinja2 template, with `obj` set to the AI Provider. An
+MCP Server uses the Headers of its own External Integration.
 
 A header value is a string, a number, or a boolean. A number or a boolean goes out in its JSON
 spelling, for example `3` or `true`. The build of a chat model stops with an error for these
