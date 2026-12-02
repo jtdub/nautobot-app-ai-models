@@ -125,10 +125,10 @@ A header value is a string, a number, or a boolean. A number or a boolean goes o
 spelling, for example `3` or `true`. The build of a chat model stops with an error for these
 Headers:
 
-- Headers that do not render to a JSON object.
+- A template that does not render, or Headers that do not render to a JSON object.
 - A value that is null, an object, or a list.
 - A name that is not an HTTP token, for example a name with a space or a colon, or an empty name.
-- A value with a control character, or with a space or a tab at the start or the end.
+- A value with a control character other than an inner tab, or with a space or a tab at the start or the end.
 - A name or a value with a character outside ASCII.
 
 The error names the External Integration. It does not show a header value.
@@ -144,12 +144,10 @@ Headers changes that:
 
 | Provider type | Effect of `Authorization` in Headers |
 |---|---|
-| `openai` | It replaces the header that the client makes from the token. |
-| `openai_compatible` | It replaces the header that the client makes from the token. |
-| `anthropic` | It replaces the header that the client makes from the token. |
+| `openai`, `openai_compatible`, `anthropic` | It replaces the header that the client makes from the token. |
 | `ollama` | It is the only credential. The Ollama chat model does not send the token. |
 
-The client sets some header names itself, for example `Content-Type`, `User-Agent`, `Host`,
-`anthropic-version`, and `x-api-key`. A name in Headers replaces the value of the client. Do not
+The client sets some header names itself, for example `Content-Type`, `User-Agent`, `Host`, and
+`anthropic-version`. A name in Headers replaces the value of the client. Do not
 set these names unless the provider tells you to. On Ollama, `Content-Type`, `Accept`, and
 `User-Agent` in Headers have no effect, because the Ollama client sets them last.

@@ -496,6 +496,13 @@ class ChatModelHeadersTest(TestCase):
         self.assertNotIn("x-opencode-session", self.headers_after_redirect(client_class, http, "https://b.example/y"))
         self.assertIn("x-opencode-session", self.headers_after_redirect(client_class, http, "https://a.example/z"))
 
+    def assert_redirect_safe(self, provider_type, http):
+        """Assert that both clients follow redirects with a class that keeps the headers on their origin."""
+        sync_client, async_client = http_clients(self.build(provider_type, self.HEADERS), provider_type)
+        self.assertTrue(sync_client.follow_redirects and async_client.follow_redirects)
+        self.assertIn("_redirect_headers", vars(type(async_client)))
+        self.assert_redirects_keep_headers_on_origin(type(sync_client), http)
+
     def test_each_provider_type_sends_the_integration_headers(self):
         """OpenCode Go refuses a call without its session header, whatever the client."""
         for provider_type, _ in AIProviderTypeChoices.CHOICES:
@@ -566,22 +573,13 @@ class ChatModelHeadersTest(TestCase):
 
         for provider_type in OPENAI_TYPES:
             with self.subTest(provider_type=provider_type):
-                sync_client, async_client = http_clients(self.build(provider_type, self.HEADERS), provider_type)
-                self.assertTrue(sync_client.follow_redirects)
-                self.assertTrue(async_client.follow_redirects)
-                self.assertIn("_redirect_headers", vars(type(async_client)))
-                self.assert_redirects_keep_headers_on_origin(type(sync_client), httpx)
+                self.assert_redirect_safe(provider_type, httpx)
 
     def test_anthropic_drops_the_headers_on_a_cross_origin_redirect(self):
         """The Anthropic client runs on httpx2, which has the same redirect rule as httpx."""
         import httpx2  # pylint: disable=import-outside-toplevel
 
-        provider_type = AIProviderTypeChoices.ANTHROPIC
-        sync_client, async_client = http_clients(self.build(provider_type, self.HEADERS), provider_type)
-        self.assertTrue(sync_client.follow_redirects)
-        self.assertTrue(async_client.follow_redirects)
-        self.assertIn("_redirect_headers", vars(type(async_client)))
-        self.assert_redirects_keep_headers_on_origin(type(sync_client), httpx2)
+        self.assert_redirect_safe(AIProviderTypeChoices.ANTHROPIC, httpx2)
 
     def test_ollama_does_not_follow_a_redirect_with_headers(self):
         """The Ollama client builds its own HTTP client, so it cannot take a redirect-safe class."""

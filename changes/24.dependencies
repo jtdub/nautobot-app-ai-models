@@ -1,0 +1,1 @@
+Changed the `agents` and `all` extras to require the `anthropic` package 2.0 or later, below 3.0.
