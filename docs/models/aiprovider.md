@@ -131,7 +131,9 @@ Headers:
 
 - Headers that do not render to a JSON object.
 - A value that is null, an object, or a list.
-- A name or a value with a line break or a character outside Latin-1.
+- A name that is not an HTTP token, for example a name with a space or a colon, or an empty name.
+- A value with a control character, or with a space or a tab at the start or the end.
+- A name or a value with a character outside Latin-1.
 
 The error names the External Integration. It does not show a header value.
 
@@ -153,4 +155,5 @@ Headers changes that:
 
 The client sets some header names itself, for example `Content-Type`, `User-Agent`, `Host`,
 `anthropic-version`, and `x-api-key`. A name in Headers replaces the value of the client. Do not
-set these names unless the provider tells you to.
+set these names unless the provider tells you to. On Ollama, `Content-Type`, `Accept`, and
+`User-Agent` in Headers have no effect, because the Ollama client sets them last.

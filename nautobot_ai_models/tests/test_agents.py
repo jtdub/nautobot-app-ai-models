@@ -537,9 +537,11 @@ class ChatModelHeadersTest(TestCase):
 
     def test_a_header_that_a_client_cannot_send_is_refused(self):
         """A value that an HTTP client refuses at request time makes an error that can quote it."""
-        for value in (None, "MARKER-8\r\nx-b: 1", "MARKER-8 ☃"):
+        for value in (None, "MARKER-8\r\nx-b: 1", "MARKER-8 ☃", "MARKER-8\x01", "MARKER-8\x7f", " MARKER-8"):
             with self.subTest(value=value):
                 self.assert_refused_without({"x-a": value}, "MARKER-8")
+        with self.subTest(name="x MARKER-8"):
+            self.assert_refused_without({"x MARKER-8": "1"}, "MARKER-8")
 
     def test_the_build_logs_no_header_value(self):
         """A log line goes to more readers than the integration does."""

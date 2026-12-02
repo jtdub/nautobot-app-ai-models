@@ -1,1 +1,1 @@
-An External Integration that already has Headers for model discovery now also sends them on each agent chat call.
+Changed each agent chat call to also send the Headers that an External Integration already has for model discovery.

@@ -52,6 +52,14 @@ logger = logging.getLogger(__name__)
 WIRE_NAME_PATTERN = re.compile(r"[^A-Za-z0-9_-]")
 WIRE_NAME_MAX = 64
 
+HEADER_NAME_PATTERN = re.compile(r"[!#$%&'*+\-.^_`|~0-9A-Za-z]+")
+"""An HTTP token, the only form of header name that an HTTP client sends."""
+
+HEADER_VALUE_PATTERN = re.compile(
+    r"(?:[^\x00-\x08\x0a-\x1f\x7f\t ](?:[^\x00-\x08\x0a-\x1f\x7f]*[^\x00-\x08\x0a-\x1f\x7f\t ])?)?"
+)
+"""A header value with no control character, and no space or tab at the start or the end."""
+
 CALLABLE_TRANSPORTS = (MCPTransportChoices.TYPE_STREAMABLE_HTTP,)
 
 LOAD_SKILL_TOOL = "load_skill"
@@ -185,7 +193,7 @@ def _headers_for(integration, provider):
     cannot_send = f"External integration '{integration}' has a header that an HTTP client cannot send."
     headers = {}
     for name, value in rendered.items():
-        if not _sendable(name):
+        if not _sendable(name, HEADER_NAME_PATTERN):
             raise AgentBuildError(cannot_send)
         text = _header_text(value)
         if text is None:
@@ -193,7 +201,7 @@ def _headers_for(integration, provider):
                 f"External integration '{integration}' has a value for header '{name}' that is not a string, "
                 "a number, or a boolean."
             )
-        if not _sendable(text):
+        if not _sendable(text, HEADER_VALUE_PATTERN):
             raise AgentBuildError(cannot_send)
         headers[name] = text
     return headers
@@ -208,15 +216,13 @@ def _header_text(value):
     return None
 
 
-def _sendable(text):
+def _sendable(text, pattern):
     """Return True if an HTTP client can put this text in a header line."""
-    if "\r" in text or "\n" in text:
-        return False
     try:
         text.encode("latin-1")
     except UnicodeEncodeError:
         return False
-    return True
+    return pattern.fullmatch(text) is not None
 
 
 def _generation_overrides(ai_model, ai_agent):
