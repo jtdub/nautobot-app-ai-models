@@ -144,7 +144,8 @@ def chat_model_for(ai_model, *, ai_agent=None):
 
     Raises:
         AgentBuildError: The dialect has no client here, it needs a remote URL that the integration
-            does not carry, the Headers do not render to a JSON object, or a header cannot be sent.
+            does not carry, the Headers do not render to a JSON object, a header cannot be sent, or
+            the installed client cannot keep the Headers on their host.
         ImproperlyConfigured: LangChain is not installed.
     """
     provider = ai_model.provider
@@ -348,6 +349,12 @@ def _anthropic_chat_model(ai_model, *, url, token, parameters, verify=True, head
 
     parameters = dict(parameters)
     if headers:
+        if "http_client" not in ChatAnthropic.model_fields:
+            raise AgentBuildError(
+                f"AI model {ai_model} is on Anthropic, and its integration has Headers. The installed "
+                "langchain-anthropic takes no HTTP client, so it cannot keep the Headers on their host. "
+                "Install langchain-anthropic 1.7.13 or later."
+            )
         parameters["default_headers"] = headers
         parameters["http_client"], parameters["http_async_client"] = _redirect_safe_clients(
             httpx2.Client, httpx2.AsyncClient, headers

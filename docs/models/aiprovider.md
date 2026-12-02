@@ -135,7 +135,8 @@ The error names the External Integration. It does not show a header value.
 
 The chat model does not send the Headers to another host after a redirect, the same as discovery
 and MCP. The OpenAI and Anthropic clients remove the Headers on a redirect to another origin. The
-Ollama client does not follow a redirect when the integration has Headers.
+Ollama client does not follow a redirect when the integration has Headers. The Anthropic client needs
+langchain-anthropic 1.7.13 or later (Python 3.11) for this. With an older version, the build stops.
 
 ### A hand-written Authorization header
 

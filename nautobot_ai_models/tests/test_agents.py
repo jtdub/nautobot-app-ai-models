@@ -426,6 +426,14 @@ CHAT_MODEL_CLASSES = {
 OPENAI_TYPES = (AIProviderTypeChoices.OPENAI, AIProviderTypeChoices.OPENAI_COMPATIBLE)
 
 
+def header_types():
+    """Return the provider types that take Headers here. Anthropic needs langchain-anthropic 1.7.13 or later."""
+    from langchain_anthropic import ChatAnthropic  # pylint: disable=import-outside-toplevel
+
+    refused = () if "http_client" in ChatAnthropic.model_fields else (AIProviderTypeChoices.ANTHROPIC,)
+    return [value for value, _ in AIProviderTypeChoices.CHOICES if value not in refused]
+
+
 def http_clients(chat_model, provider_type):
     """Return the sync and the async HTTP client under a chat model."""
     # pylint: disable=protected-access
@@ -505,7 +513,7 @@ class ChatModelHeadersTest(TestCase):
 
     def test_each_provider_type_sends_the_integration_headers(self):
         """OpenCode Go refuses a call without its session header, whatever the client."""
-        for provider_type, _ in AIProviderTypeChoices.CHOICES:
+        for provider_type in header_types():
             with self.subTest(provider_type=provider_type):
                 chat_model = self.build(provider_type, self.HEADERS)
                 for headers in sdk_headers(chat_model, provider_type):
@@ -552,11 +560,13 @@ class ChatModelHeadersTest(TestCase):
 
     def test_the_build_logs_no_header_value(self):
         """A log line goes to more readers than the integration does."""
-        for provider_type, _ in AIProviderTypeChoices.CHOICES:
+        for provider_type in header_types():
             with self.subTest(provider_type=provider_type):
                 with self.assertNoLogs("nautobot_ai_models", level="DEBUG"):
                     self.build(provider_type, {"x-opencode-session": "MARKER-9"})
 
+        if AIProviderTypeChoices.ANTHROPIC not in header_types():
+            return
         with self.assertLogs("nautobot_ai_models", level="DEBUG") as logs:
             self.build(AIProviderTypeChoices.ANTHROPIC, {"x-opencode-session": "MARKER-9"}, verify_ssl=False)
         self.assertFalse([line for line in logs.output if "MARKER-9" in line])
@@ -577,9 +587,20 @@ class ChatModelHeadersTest(TestCase):
 
     def test_anthropic_drops_the_headers_on_a_cross_origin_redirect(self):
         """The Anthropic client runs on httpx2, which has the same redirect rule as httpx."""
+        if AIProviderTypeChoices.ANTHROPIC not in header_types():
+            self.skipTest("The installed langchain-anthropic takes no HTTP client.")
         import httpx2  # pylint: disable=import-outside-toplevel
 
         self.assert_redirect_safe(AIProviderTypeChoices.ANTHROPIC, httpx2)
+
+    def test_anthropic_refuses_headers_without_an_http_client_field(self):
+        """Before langchain-anthropic 1.7.13, a redirect-safe client cannot reach the Anthropic SDK."""
+        with mock.patch("langchain_anthropic.ChatAnthropic", model_fields={}) as chat_class:
+            with self.assertRaises(agents.AgentBuildError) as raised:
+                self.build(AIProviderTypeChoices.ANTHROPIC, {"x-opencode-session": "MARKER-16"})
+        chat_class.assert_not_called()
+        self.assertNotIn("MARKER-16", str(raised.exception))
+        self.assertIn("1.7.13", str(raised.exception))
 
     def test_ollama_does_not_follow_a_redirect_with_headers(self):
         """The Ollama client builds its own HTTP client, so it cannot take a redirect-safe class."""
