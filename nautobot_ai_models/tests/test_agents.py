@@ -3,9 +3,9 @@
 The builder claims that it assembles and does not run. These tests make that claim checkable:
 they build agents and assert that nothing was called.
 
-Only `TakesUserLangChainTest` needs LangChain installed, and it skips without it. Each other test
-either reads a function that does not touch it, or asserts the refusal a deployment without the
-extra gets.
+The test classes with `@skipUnless(LANGCHAIN_INSTALLED, ...)` need LangChain installed, and they
+skip without it. Each other test either reads a function that does not touch it, or asserts the
+refusal a deployment without the extra gets.
 """
 
 import ast
@@ -17,7 +17,7 @@ from unittest import mock, skipUnless
 
 from django.core.exceptions import ImproperlyConfigured
 from nautobot.apps.testing import TestCase
-from nautobot.extras.models import Job
+from nautobot.extras.models import ExternalIntegration, Job
 
 from nautobot_ai_models import tools
 from nautobot_ai_models.choices import AIProviderTypeChoices, AIToolKindChoices, MCPTransportChoices
@@ -26,6 +26,7 @@ from nautobot_ai_models.models import (
     AIAgentFallback,
     AIAgentTool,
     AIModel,
+    AIProvider,
     AITool,
     MCPPrompt,
     MCPResource,
@@ -412,6 +413,196 @@ class ChatModelTest(TestCase):
         """A provider type with no builder is an agent that cannot be addressed at all."""
         for value, _ in AIProviderTypeChoices.CHOICES:
             self.assertIn(value, agents._CHAT_MODEL_BUILDERS)  # pylint: disable=protected-access
+
+
+CHAT_MODEL_CLASSES = {
+    AIProviderTypeChoices.OPENAI: "langchain_openai.ChatOpenAI",
+    AIProviderTypeChoices.OPENAI_COMPATIBLE: "langchain_openai.ChatOpenAI",
+    AIProviderTypeChoices.ANTHROPIC: "langchain_anthropic.ChatAnthropic",
+    AIProviderTypeChoices.OLLAMA: "langchain_ollama.ChatOllama",
+}
+"""The class that each builder imports, as a patch target."""
+
+OPENAI_TYPES = (AIProviderTypeChoices.OPENAI, AIProviderTypeChoices.OPENAI_COMPATIBLE)
+
+
+def http_clients(chat_model, provider_type):
+    """Return the sync and the async HTTP client under a chat model."""
+    # pylint: disable=protected-access
+    if provider_type in OPENAI_TYPES:
+        return chat_model.root_client._client, chat_model.root_async_client._client
+    return chat_model._client._client, chat_model._async_client._client
+
+
+def sdk_headers(chat_model, provider_type):
+    """Return the headers that the sync and the async SDK client put on each request."""
+    # pylint: disable=protected-access
+    if provider_type in OPENAI_TYPES:
+        return chat_model.root_client.default_headers, chat_model.root_async_client.default_headers
+    if provider_type == AIProviderTypeChoices.ANTHROPIC:
+        return chat_model._client.default_headers, chat_model._async_client.default_headers
+    return chat_model._client._client.headers, chat_model._async_client._client.headers
+
+
+@skipUnless(LANGCHAIN_INSTALLED, "The agents extra is not installed.")
+class ChatModelHeadersTest(TestCase):
+    """Test that a chat model sends the Headers of its provider's integration, and only to that host."""
+
+    HEADERS = {"x-opencode-session": "s-1"}
+
+    @classmethod
+    def setUpTestData(cls):
+        """Create the providers and models."""
+        fixtures.create_aimodel()
+
+    def build(self, provider_type, headers, verify_ssl=True):
+        """Build the chat model of "Test One" as `provider_type`, with these Headers on its integration."""
+        AIProvider.objects.filter(name="Test One").update(provider_type=provider_type)
+        integration = ExternalIntegration.objects.get(name="Test Integration One")
+        integration.headers = headers
+        integration.verify_ssl = verify_ssl
+        integration.save()
+        return agents.chat_model_for(AIModel.objects.get(name="Test One"))
+
+    def build_kwargs(self, provider_type, headers, verify_ssl=True):
+        """Return the keyword arguments that the builder gives the chat model class."""
+        with mock.patch(CHAT_MODEL_CLASSES[provider_type]) as chat_class:
+            self.build(provider_type, headers, verify_ssl)
+        return chat_class.call_args.kwargs
+
+    def assert_refused_without(self, headers, marker):
+        """Assert that the build refuses these Headers and that the message does not hold `marker`."""
+        with self.assertRaises(agents.AgentBuildError) as raised:
+            self.build(AIProviderTypeChoices.OPENAI, headers)
+        self.assertNotIn(marker, str(raised.exception))
+
+    def headers_after_redirect(self, client_class, http, target):
+        """Return the headers of the request that `client_class` sends after a redirect to `target`."""
+        followed = []
+
+        def handler(request):
+            if request.url.path == "/x":
+                return http.Response(302, headers={"Location": target})
+            followed.append(request.headers)
+            return http.Response(200)
+
+        transport = http.MockTransport(handler)
+        with client_class(transport=transport, headers=self.HEADERS, follow_redirects=True) as client:
+            client.get("https://a.example/x")
+        return followed[0]
+
+    def assert_redirects_keep_headers_on_origin(self, client_class, http):
+        """Assert that the headers follow a same-origin redirect only."""
+        self.assertNotIn("x-opencode-session", self.headers_after_redirect(client_class, http, "https://b.example/y"))
+        self.assertIn("x-opencode-session", self.headers_after_redirect(client_class, http, "https://a.example/z"))
+
+    def test_each_provider_type_sends_the_integration_headers(self):
+        """OpenCode Go refuses a call without its session header, whatever the client."""
+        for provider_type, _ in AIProviderTypeChoices.CHOICES:
+            with self.subTest(provider_type=provider_type):
+                chat_model = self.build(provider_type, self.HEADERS)
+                for headers in sdk_headers(chat_model, provider_type):
+                    self.assertEqual(headers["x-opencode-session"], "s-1")
+
+    def test_each_provider_type_builds_as_before_without_headers(self):
+        """An integration with no Headers gives each client the keyword arguments it got before."""
+        for provider_type, _ in AIProviderTypeChoices.CHOICES:
+            with self.subTest(provider_type=provider_type):
+                kwargs = self.build_kwargs(provider_type, {})
+                self.assertNotIn("default_headers", kwargs)
+                self.assertNotIn("client_kwargs", kwargs)
+
+    def test_ollama_keeps_verify_beside_the_headers(self):
+        """The Headers join the TLS setting in `client_kwargs`. They do not replace it."""
+        kwargs = self.build_kwargs(AIProviderTypeChoices.OLLAMA, self.HEADERS, verify_ssl=False)
+        self.assertEqual(kwargs["client_kwargs"], {"verify": False, "headers": self.HEADERS, "follow_redirects": False})
+
+    def test_a_header_template_renders_against_the_provider(self):
+        """A header value renders with `obj` set to the AI Provider, the same as discovery."""
+        chat_model = self.build(AIProviderTypeChoices.OPENAI, {"x-opencode-session": "nautobot-{{ obj.name }}"})
+        self.assertEqual(chat_model.root_client.default_headers["x-opencode-session"], "nautobot-Test One")
+
+    def test_a_header_that_does_not_render_hides_its_value(self):
+        """A template error can quote the template, and a header template can hold a credential."""
+        self.assert_refused_without({"x-opencode-session": "MARKER-5 {{ obj.name"}, "MARKER-5")
+
+    def test_headers_that_are_not_an_object_are_refused(self):
+        """A client takes a mapping of names to values, and a list is not one."""
+        self.assert_refused_without(["x-opencode-session", "MARKER-6"], "MARKER-6")
+
+    def test_header_values_become_strings(self):
+        """A JSON number or boolean goes on the wire in its JSON spelling."""
+        kwargs = self.build_kwargs(AIProviderTypeChoices.OPENAI, {"x-retry": 3, "x-flag": True})
+        self.assertEqual(kwargs["default_headers"], {"x-retry": "3", "x-flag": "true"})
+
+    def test_a_header_that_a_client_cannot_send_is_refused(self):
+        """A value that an HTTP client refuses at request time makes an error that can quote it."""
+        for value in (None, "MARKER-8\r\nx-b: 1", "MARKER-8 ☃"):
+            with self.subTest(value=value):
+                self.assert_refused_without({"x-a": value}, "MARKER-8")
+
+    def test_the_build_logs_no_header_value(self):
+        """A log line goes to more readers than the integration does."""
+        for provider_type, _ in AIProviderTypeChoices.CHOICES:
+            with self.subTest(provider_type=provider_type):
+                with self.assertNoLogs("nautobot_ai_models", level="DEBUG"):
+                    self.build(provider_type, {"x-opencode-session": "MARKER-9"})
+
+        with self.assertLogs("nautobot_ai_models", level="DEBUG") as logs:
+            self.build(AIProviderTypeChoices.ANTHROPIC, {"x-opencode-session": "MARKER-9"}, verify_ssl=False)
+        self.assertFalse([line for line in logs.output if "MARKER-9" in line])
+
+    def test_a_model_gets_the_headers_of_its_own_provider(self):
+        """A fallback model on another provider does not get the Headers of the primary provider."""
+        self.build(AIProviderTypeChoices.OPENAI, self.HEADERS)
+        chat_model = agents.chat_model_for(AIModel.objects.get(name="Test Two"))
+        self.assertNotIn("x-opencode-session", sdk_headers(chat_model, AIProviderTypeChoices.ANTHROPIC)[0])
+
+    def test_openai_types_drop_the_headers_on_a_cross_origin_redirect(self):
+        """httpx removes only `Authorization` on a cross-origin redirect, so a custom header needs this."""
+        import httpx  # pylint: disable=import-outside-toplevel
+
+        for provider_type in OPENAI_TYPES:
+            with self.subTest(provider_type=provider_type):
+                sync_client, async_client = http_clients(self.build(provider_type, self.HEADERS), provider_type)
+                self.assertTrue(sync_client.follow_redirects)
+                self.assertTrue(async_client.follow_redirects)
+                self.assertIn("_redirect_headers", vars(type(async_client)))
+                self.assert_redirects_keep_headers_on_origin(type(sync_client), httpx)
+
+    def test_anthropic_drops_the_headers_on_a_cross_origin_redirect(self):
+        """The Anthropic client runs on httpx2, which has the same redirect rule as httpx."""
+        import httpx2  # pylint: disable=import-outside-toplevel
+
+        provider_type = AIProviderTypeChoices.ANTHROPIC
+        sync_client, async_client = http_clients(self.build(provider_type, self.HEADERS), provider_type)
+        self.assertTrue(sync_client.follow_redirects)
+        self.assertTrue(async_client.follow_redirects)
+        self.assertIn("_redirect_headers", vars(type(async_client)))
+        self.assert_redirects_keep_headers_on_origin(type(sync_client), httpx2)
+
+    def test_ollama_does_not_follow_a_redirect_with_headers(self):
+        """The Ollama client builds its own HTTP client, so it cannot take a redirect-safe class."""
+        provider_type = AIProviderTypeChoices.OLLAMA
+        for client in http_clients(self.build(provider_type, self.HEADERS), provider_type):
+            self.assertFalse(client.follow_redirects)
+
+    def test_without_headers_the_clients_are_as_before(self):
+        """Redirect protection applies only when the integration has Headers."""
+        self.assertNotIn("http_client", self.build_kwargs(AIProviderTypeChoices.OPENAI, {}))
+        self.assertNotIn("http_client", self.build_kwargs(AIProviderTypeChoices.ANTHROPIC, {}))
+        kwargs = self.build_kwargs(AIProviderTypeChoices.OLLAMA, {}, verify_ssl=False)
+        self.assertEqual(kwargs["client_kwargs"], {"verify": False})
+
+    def test_a_client_without_the_redirect_hook_does_not_follow_redirects(self):
+        """No hook means no way to remove the headers, so the client must not follow a redirect."""
+        with mock.patch("nautobot_ai_models.services.agents.redirect_safe_client_class", return_value=None):
+            with self.assertLogs("nautobot_ai_models", level="WARNING") as logs:
+                chat_model = self.build(AIProviderTypeChoices.OPENAI, self.HEADERS)
+        for client in http_clients(chat_model, AIProviderTypeChoices.OPENAI):
+            self.assertFalse(client.follow_redirects)
+        self.assertEqual(len(logs.output), 1)
+        self.assertNotIn("s-1", logs.output[0])
 
 
 class JobRefusalTest(TestCase):
