@@ -129,7 +129,7 @@ Headers:
 - A value that is null, an object, or a list.
 - A name that is not an HTTP token, for example a name with a space or a colon, or an empty name.
 - A value with a control character, or with a space or a tab at the start or the end.
-- A name or a value with a character outside Latin-1.
+- A name or a value with a character outside ASCII.
 
 The error names the External Integration. It does not show a header value.
 

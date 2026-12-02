@@ -219,7 +219,7 @@ def _header_text(value):
 def _sendable(text, pattern):
     """Return True if an HTTP client can put this text in a header line."""
     try:
-        text.encode("latin-1")
+        text.encode("ascii")
     except UnicodeEncodeError:
         return False
     return pattern.fullmatch(text) is not None
