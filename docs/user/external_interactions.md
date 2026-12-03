@@ -53,16 +53,16 @@ does not get the token. See [Headers](../models/aiprovider.md#headers).
 | Response | The capabilities of the server, its own metadata, and what it advertises |
 
 The Job asks for a list only when the handshake said the server offers it. An unsupported method
-raises, and one raised method would fail the whole pass. A list that fails on its own is logged,
-and nothing of that kind is retired: a server having a bad minute must not disable every record
-that somebody reviewed.
+raises, and one raised method would fail the whole pass. When one list fails on its own, the Job
+logs the failure and retires nothing of that kind. A short failure of a server must not disable
+every record that somebody reviewed.
 
 A `stdio` server is a subprocess of its client, so a Nautobot worker cannot reach one. This app
 does not speak HTTP+SSE. Discovery skips both and says so. Register their tools by hand.
 
-WARNING: A credential belongs to the host that it was configured for, and a redirect is that host
-naming a different one. Neither job obeys an HTTP redirect to another origin while it carries the
-headers of the integration.
+WARNING: A credential belongs to its configured host. In a redirect, that host names a different
+host. Neither job obeys an HTTP redirect to another origin while it carries the headers of the
+integration.
 
 This job needs the optional `discovery` extra, which brings the MCP client library:
 
