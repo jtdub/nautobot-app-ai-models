@@ -49,8 +49,8 @@ is not a no. See [AI Model](aimodel.md#capabilities).
 ## Three settings resolve in one chain
 
 The app reads `temperature` and `num_predict` from the agent first, then the model, then the
-provider. The first one that carries a value wins. This lets one model serve a supervisor at temperature 0
-and a writer at temperature 0.7.
+provider. The first one that carries a value wins. This lets one model serve a supervisor at
+temperature 0 and a writer at temperature 0.7.
 
 ## Choose a pattern
 

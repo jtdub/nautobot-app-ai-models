@@ -90,8 +90,8 @@ A tool without `takes_user` keeps its schema and its digest.
 
 The same rule that [MCP Tool](mcptool.md) follows.
 
-- **`writable`** is the decision of a person. It defaults to `True`. A wrong guess this way costs a review. A
-  wrong guess the other way tells a consuming app that a tool is safe when it is not.
+- **`writable`** is the decision of a person. It defaults to `True`. A wrong guess this way costs a
+  review. A wrong guess the other way tells a consuming app that a tool is safe when it is not.
 - **`advertised_read_only`** is what the decorator declared. The Sync AI Tools Job writes it on
   every run. It decides nothing.
 

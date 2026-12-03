@@ -81,8 +81,8 @@ record.total_tokens
 record.total_cost
 ```
 
-The app stores neither. `total_tokens` adds the input and the output. The provider's own figure is in
-`usage_payload`, and it does not always equal the sum.
+The app stores neither. `total_tokens` adds the input and the output. The provider's own figure is
+in `usage_payload`, and it does not always equal the sum.
 
 ## Retention
 

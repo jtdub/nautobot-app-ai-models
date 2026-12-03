@@ -43,9 +43,9 @@ whether it calls a tool, and a bad pair fails in silence. An operator has to be 
 that on the binding.
 
 A prompt that a person picks from a list does not need that correction, so there is no binding
-table. A consuming app can need an agent that selects a prompt for itself. For that,
-`AIAgentTool` has a prompt target beside the MCP tool and the AI tool. `AIAgentTool.mcp_kind` returns
-`prompt` for such a binding, and the app's detail page shows the agents that may use this prompt.
+table. A consuming app can need an agent that selects a prompt for itself. For that, `AIAgentTool`
+has a prompt target beside the MCP tool and the AI tool. `AIAgentTool.mcp_kind` returns `prompt` for
+such a binding, and the app's detail page shows the agents that may use this prompt.
 
 ## Discovery
 

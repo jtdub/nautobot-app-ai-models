@@ -11,9 +11,9 @@ one by hand. That is the only way to register the tools of a `stdio` server.
 The MCP specification tells a client to treat the annotations of a server as untrusted. Thus this
 model keeps the claim of the server apart from the decision of a person.
 
-- **`writable`** is the decision of a person. This is the field that a consuming app reads. It defaults to
-  `True`. A wrong guess in this direction costs a review. A wrong guess the other way tells each
-  consuming app that a tool is safe when it is not. Discovery never writes this field.
+- **`writable`** is the decision of a person. This is the field that a consuming app reads. It
+  defaults to `True`. A wrong guess in this direction costs a review. A wrong guess the other way
+  tells each consuming app that a tool is safe when it is not. Discovery never writes this field.
 - **`advertised_read_only`** is a copy of the `readOnlyHint` annotation of the server. It is empty
   when the server claimed nothing. The app shows it so that a reviewer can see the claim. It
   decides nothing.

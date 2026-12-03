@@ -58,10 +58,10 @@ them from `GET /v1/models`.
 CAUTION: An empty boolean means that nobody recorded an answer. It does not mean no. Read the
 three states with `is`, never with a truth test.
 
-`supports_tools` is the only capability that can stop a save. An [AI Agent](aiagent.md) refuses to
-save when its model has a recorded no and the agent has tools or subagents bound to it. A
-supervisor reaches a specialist as a tool as well, so both bindings count. An unrecorded value
-refuses nothing.
+`supports_tools` is the only capability that can stop the save of an agent. An
+[AI Agent](aiagent.md) refuses to save when its model has a recorded no and the agent has tools or
+subagents bound to it. A supervisor reaches a specialist as a tool as well, so both bindings count.
+An unrecorded value refuses nothing.
 
 The two size fields check each other:
 
@@ -135,8 +135,8 @@ request body selects the host that answers, but the allowlist stops at the top l
 
 The app checks the list when it saves a record, and again when it reads the parameters. The second
 check is necessary, because a fixture, a data migration, or a direct ORM write does not run model
-validation. The read side is where an unchecked key would go to a client. Read the parameters through
-`resolved_parameters`, which drops anything that is not on the list:
+validation. The read side is where an unchecked key would go to a client. Read the parameters
+through `resolved_parameters`, which drops anything that is not on the list:
 
 ```python
 >>> ai_model.default_parameters
