@@ -18,7 +18,7 @@ exist, how to reach each one, and which models each provider offers. Access cont
 logging, custom fields, and the REST API all come from Nautobot.
 
 The app is a data catalog. It does no inference and it calls no tool. It builds an agent from these
-records when asked, and the consuming app runs it. This keeps the question *what is available and
+records when a consuming app asks, and that app runs it. This keeps the question *what is available and
 allowed* apart from the question *how do I call it*.
 
 The app keeps no URL and no credential of its own. Each **AI Provider** points at a Nautobot
@@ -75,9 +75,9 @@ For more screenshots, read the [Using the App](https://nautobot-ai-models.readth
 
 The full documentation for this app is on [Read the Docs](https://nautobot-ai-models.readthedocs.io/en/latest/):
 
-- [User Guide](https://nautobot-ai-models.readthedocs.io/en/latest/user/app_overview/) - Overview, Using the App, Getting Started.
-- [Administrator Guide](https://nautobot-ai-models.readthedocs.io/en/latest/admin/install/) - How to Install, Configure, Upgrade, or Uninstall the App.
-- [Developer Guide](https://nautobot-ai-models.readthedocs.io/en/latest/dev/contributing/) - Extending the App, Code Reference, Contribution Guide.
+- [User Guide](https://nautobot-ai-models.readthedocs.io/en/latest/user/app_overview/): Overview, Using the App, Getting Started.
+- [Administrator Guide](https://nautobot-ai-models.readthedocs.io/en/latest/admin/install/): How to Install, Configure, Upgrade, or Uninstall the App.
+- [Developer Guide](https://nautobot-ai-models.readthedocs.io/en/latest/dev/contributing/): Extending the App, Code Reference, Contribution Guide.
 - [Release Notes / Changelog](https://nautobot-ai-models.readthedocs.io/en/latest/admin/release_notes/).
 - [Frequently Asked Questions](https://nautobot-ai-models.readthedocs.io/en/latest/user/faq/).
 

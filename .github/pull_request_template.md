@@ -1,11 +1,11 @@
 <!--
-    Thank you for your interest in contributing to AI Models! Please note
-    that our contribution policy recommends that a feature request or bug
-    report be opened for approval prior to filing a pull request. This
-    helps avoid wasting time and effort on something that we might not
-    be able to accept.
+    Thank you for your interest in contributing to AI Models. Our
+    contribution policy recommends that you open a feature request or
+    a bug report for approval before you open a pull request. Then
+    nobody spends time and effort on a change that we may not
+    accept.
 
-    Please indicate the relevant feature request or bug report below.
+    Write the number of the feature request or bug report below.
 -->
 
 # Closes: #<ISSUE NUMBER GOES HERE>
@@ -13,18 +13,18 @@
 ## What's Changed
 
 <!--
-    Please include:
+    Include:
     - A summary of the proposed changes
-    - A sectioned breakdown for larger features under ## subheadings
-    - Screenshots, example payloads where relevant:
-      - Before/After for bugfixes
-      - Using a new feature
+    - For a larger feature, a breakdown under ## subheadings
+    - Screenshots and example payloads, where they apply:
+      - Before and after, for a bug fix
+      - The use of a new feature
 -->
 
 ## To Do
 
 <!--
-    Please feel free to update todos to keep track of your own notes for WIP PRs.
+    Update the to-do items to track your own notes on a work-in-progress PR.
 -->
 - [ ] Explanation of Change(s)
 - [ ] Added change log fragment(s) (for more information see [the documentation](https://docs.nautobot.com/projects/core/en/stable/development/core/#creating-changelog-fragments))

@@ -38,7 +38,7 @@ can act on it. The native Ollama API returns tool calls correctly. An app that r
 boolean addresses Ollama through the compatibility layer and loses tool calling silently. Set
 `provider_type` to `ollama` and `openai_compatible` to `True`. This records both facts.
 
-Two of the four types are an address, not a service:
+Two of the four types are only an address:
 
 | Type | Needs a remote URL |
 |---|---|
@@ -69,8 +69,8 @@ The boolean records only that an endpoint is OpenAI-shaped. It says nothing abou
 is not OpenAI-shaped speaks instead, so the migration leaves that row empty.
 
 The `openai_compatible` dialect needs a remote URL, so the migration does not give it to a row that
-has none. Such a row is left empty too. Otherwise the next save would fail over the External
-Integration, a field that the operator did not touch.
+has none. The migration leaves such a row empty too. Otherwise the next save would fail over the
+External Integration, a field that the operator did not touch.
 
 The app refuses to save an empty value. Thus an operator must answer the next time the operator
 edits the record. The form shows an empty option for such a row, so no save can write a dialect

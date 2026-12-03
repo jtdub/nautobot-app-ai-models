@@ -49,7 +49,7 @@ The MCP registry works the same way.
 2. Open the server and select **Run Discovery**. The job reads what the server advertises and
    records it.
 3. Examine each new tool. A discovered tool arrives with `writable` set, because the app assumes
-   that a tool writes until a person has read what it does.
+   that a tool writes until a person reads what it does.
 
 The discovery job needs the optional `discovery` extra. See
 [External Interactions](external_interactions.md).

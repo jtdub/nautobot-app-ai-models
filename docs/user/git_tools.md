@@ -4,12 +4,12 @@ An agent can call a Python function that lives in a Git repository instead of in
 Nautobot clones the repository, this app imports the tools in it, and each one becomes an
 [AI Tool](../models/aitool.md) record of kind `git`.
 
-This is the same mechanism Nautobot uses for Git-sourced Jobs. The same directory convention, the
+Nautobot uses the same mechanism for Git-sourced Jobs, with the same directory convention, the
 same private import, and the same trust boundary.
 
 WARNING: Code in the repository runs inside Nautobot, with the permissions of the process that runs
 it. Only give this content type to a repository you control. A user who may add a Git repository
-can already add a Job the same way; this adds no new trust, but it adds no less either.
+can already add a Job the same way. This content type has the same trust as a Job.
 
 ## The repository layout
 
@@ -19,8 +19,8 @@ my-tools-repo/
 └── ai_tools.py          # or an ai_tools/ package with its own __init__.py
 ```
 
-The root `__init__.py` is required. Without it Python does not treat the clone as a package, and
-nothing in it is found.
+The root `__init__.py` is required. Without it, Python does not treat the clone as a package and
+finds nothing in it.
 
 ## Declare a tool
 
@@ -40,7 +40,7 @@ def site_device_count(site: str) -> str:
 The name comes from the function. The description comes from the docstring, and the model reads it
 to decide whether to call the tool. The argument schema comes from the type hints.
 
-Pass `writable=True` when calling the function changes something. There is no default.
+Pass `writable=True` when a call to the function changes something. There is no default.
 
 ## Get the user
 
@@ -78,19 +78,20 @@ Each sync reports what it did in the Job Result, under the grouping `ai tools`.
 | Stopped providing AI tools | Every record from it is disabled and kept |
 | Is deleted | Its records go with it |
 
-A record is never deleted by a sync. Its name may still be on an approved call, and an agent bound
-to it protects it: a repository whose tools are in use refuses to be deleted at all.
+A sync never deletes a record. Its name can still be on an approved call, and an agent that is
+bound to the record protects it. You cannot delete a repository whose tools are in use.
 
 ## Two things worth knowing
 
-**Every process imports the code it needs, when it needs it.** The registry lives in one process.
-The worker that ran the sync holds the repository's tools; a different worker holds nothing. So the
-agent builder imports the repository on the first miss, from the repository the record names. A
-record names a repository and the fixed `ai_tools` module inside it. It never names an import path.
+**Every process imports the code it needs, when it needs it.** Each process has its own registry.
+The worker that ran the sync holds the tools of the repository, and a different worker holds
+nothing. So the agent builder imports the repository on the first miss, from the repository that the
+record names. A record names a repository and the fixed `ai_tools` module in it. It never names an
+import path.
 
-**Turning a tool on is a separate decision.** Set `new_tools_enabled` to `False` and a synced tool
-arrives disabled. Somebody then reads what the repository declared, sets `writable` from what the
-code actually does, and enables it. That review is the point of the setting.
+**Turning a tool on is a separate decision.** Set `new_tools_enabled` to `False`, and a synced tool
+arrives disabled. A person then reads what the repository declares, sets `writable` from what the
+code does, and enables the tool. The setting exists for that review.
 
 ```python
 PLUGINS_CONFIG = {

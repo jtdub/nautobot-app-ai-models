@@ -13,9 +13,9 @@ This app builds an agent from these rows. It does not run one. A consuming app r
 | `name` | String | Yes | Unique. Also the name a supervisor calls this agent by, unless a binding overrides it. |
 | `description` | String | No | What this agent is for. Read the caution below before you write it. |
 | `system_prompt` | Text | Yes | The standing instructions of the agent. |
-| `model` | AI Model | Yes | The chat model. Any other kind is refused, and so is a model recorded as unable to call a tool when this agent has one bound. |
+| `model` | AI Model | Yes | The chat model. The app refuses any other kind. It also refuses a model with a recorded no for tool calls when this agent has a tool bound. |
 | `pattern` | Choice | Yes | `single`, `subagents`, or `skills`. |
-| `enabled` | Boolean | Yes | A disabled agent is not built. |
+| `enabled` | Boolean | Yes | The app does not build a disabled agent. |
 | `temperature` | Decimal | No | Overrides the model. |
 | `num_predict` | Integer | No | Overrides the model. `-1` means unlimited. |
 | `max_iterations` | Integer | Yes | How many model calls one run may spend. |
@@ -24,13 +24,13 @@ This app builds an agent from these rows. It does not run one. A consuming app r
 ## The description decides whether the agent is called
 
 CAUTION: A supervisor reads the `description` of a specialist to decide whether to delegate to it.
-A description that reads badly to the model produces no error, no exception, and no log line. It
-produces silence. When a multi-agent system returns an empty answer, examine the name and the
+A description that reads badly to the model gives an empty answer with no error, no exception, and
+no log line. When a multi-agent system returns an empty answer, examine the name and the
 description first.
 
 Write the description the way you write it for a new colleague on the first day. Say what the agent
-does. Say what to send it. Keep it to one or two sentences on one line. A bulleted, multi-line
-description stopped a tool being called at all in every measured run.
+does. Say what to send it. Keep it to one or two sentences on one line. In every measured run, a
+bulleted, multi-line description stopped all calls to the tool.
 
 ## The model has to be able to do the work
 
@@ -39,18 +39,18 @@ Two checks run when you save an agent.
 The `kind` of the model must be `chat`. An embedding model does not talk, and no other kind holds a
 system prompt and a tool-call loop.
 
-The model must also be able to call a tool, when this agent has one. An agent is refused when
-`supports_tools` on its model is recorded as `no` and the agent has tool bindings or subagent
-bindings. A supervisor reaches a specialist as a tool as well, so both count.
+The model must also be able to call a tool, when this agent has one. The app refuses an agent when
+its model has `no` in `supports_tools` and the agent has tool bindings or subagent bindings. A
+supervisor reaches a specialist as a tool as well, so both count.
 
-An unrecorded `supports_tools` refuses nothing. Nobody has answered the question, and an empty
-value is not a no. See [AI Model](aimodel.md#capabilities).
+An unrecorded `supports_tools` refuses nothing. Nobody answered the question, and an empty value
+is not a no. See [AI Model](aimodel.md#capabilities).
 
 ## Three settings resolve in one chain
 
-`temperature` and `num_predict` are read from the agent first, then the model, then the provider.
-The first one that carries a value wins. This lets one model serve a supervisor at temperature 0
-and a writer at temperature 0.7.
+The app reads `temperature` and `num_predict` from the agent first, then the model, then the
+provider. The first one that carries a value wins. This lets one model serve a supervisor at
+temperature 0 and a writer at temperature 0.7.
 
 ## Choose a pattern
 
