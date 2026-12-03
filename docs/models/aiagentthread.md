@@ -60,8 +60,8 @@ A measured test showed a deadlock in Nautobot's change logging under psycopg 3. 
 iterates a queryset on a cursor that is already running a statement, and the write never returns.
 
 An optional extra of one app must not do that to a deployment, so the choice is yours. If you want
-a Postgres checkpointer, install psycopg 3 yourself, test the change logging first, and treat the
-driver change as a real decision.
+a Postgres checkpointer, install psycopg 3 yourself. Test the change logging first. Treat the driver
+change as a real decision.
 
 The retention functions in this app need none of it. They use Django's own connection, so
 **Prune Agent Threads** works whichever driver is in place.

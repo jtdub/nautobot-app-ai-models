@@ -16,7 +16,7 @@ labels:
 
 <!--
     Give an example use case for the feature that you propose. Write it
-    as a user who gets a benefit from the feature, and say what that
+    as a user who gets a benefit from the feature. Say what that
     benefit is.
 --->
 ### Use Case

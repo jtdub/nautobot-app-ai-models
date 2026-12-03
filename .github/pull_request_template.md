@@ -1,8 +1,9 @@
 <!--
-    Thank you for your interest in AI Models. Our contribution policy
-    recommends that you open a feature request or a bug report for
-    approval before you open a pull request. Then nobody spends time
-    and effort on a change that we may not accept.
+    Thank you for your interest in contributing to AI Models. Our
+    contribution policy recommends that you open a feature request or
+    a bug report for approval before you open a pull request. Then
+    nobody spends time and effort on a change that we may not
+    accept.
 
     Write the number of the feature request or bug report below.
 -->
