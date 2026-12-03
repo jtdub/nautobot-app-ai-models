@@ -11,5 +11,5 @@ one.
 | `skill` | AI Skill | Yes | |
 | `weight` | Integer | Yes | The order skills are listed in. Lower comes first. |
 
-A skill is bound to an agent once. The order decides how the skills appear in the description of
-the `load_skill` tool, which is the line the model reads to choose one.
+An agent can have each skill only once. The order decides how the skills appear in the description
+of the `load_skill` tool, which is the line the model reads to choose one.

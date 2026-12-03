@@ -18,8 +18,8 @@ labels:
 ### Observed Behavior
 
 <!--
-    Describe in detail the exact steps that someone else can take to reproduce
-    this bug using the current release.
+    Describe the exact steps that another person can follow to reproduce
+    this bug with the current release.
 -->
 ### Steps to Reproduce
 1.

@@ -37,8 +37,8 @@ so that another app builds one from rows instead of from Python.
    question from the provider type. Ollama answers yes to both.
 6. Set a default **num_predict** and **temperature**, if you want them.
 
-CAUTION: An `openai_compatible` or an `ollama` provider is an address, not a service. Give one an
-External Integration with a remote URL. Without a URL, a client goes to another company's endpoint.
+CAUTION: An `openai_compatible` or an `ollama` provider is only an address. Give one an External
+Integration with a remote URL. Without a URL, a client goes to another company's endpoint.
 
 ![Add an AI Provider](../images/ai-provider-add-form-light.png#only-light)
 ![Add an AI Provider](../images/ai-provider-add-form-dark.png#only-dark)
@@ -186,7 +186,7 @@ itself, its advertised capabilities, its own instructions, and each tool that it
 ### How to review the tools
 
 A newly discovered tool arrives enabled, with `writable` set to `True`. Assume that the tool writes
-until a person has read what it does.
+until a person reads what it does.
 
 Two optional settings change this. Set `new_tools_enabled` to `False`, and a new tool arrives
 switched off, so nothing is on offer before a person reads it. Set `disable_on_definition_change`

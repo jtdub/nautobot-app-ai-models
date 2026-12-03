@@ -20,7 +20,7 @@ model by hand.
 
 ## Why is Supports tools empty, and what does an empty value mean?
 
-It means that nobody has recorded an answer. It does not mean no. Discovery cannot learn this from
+It means that nobody recorded an answer. It does not mean no. Discovery cannot learn this from
 `GET /v1/models`, so a person fills it in. An agent is refused only when the value is a recorded
 **no** and the agent has tools or subagents bound to it. See
 [AI Model](../models/aimodel.md#capabilities).

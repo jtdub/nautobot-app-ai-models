@@ -96,8 +96,8 @@ PLUGINS_CONFIG = {
 }
 ```
 
-Both settings are registry policy, not call policy. That is why they live here. A consuming app can
-refuse to call a tool, but it cannot stop a second consuming app from calling the same tool.
+Both settings are registry policy, not call policy, so they are here. A consuming app can refuse to
+call a tool, but it cannot stop a second consuming app from calling the same tool.
 
 WARNING: A server that advertises forty tools puts forty tools on offer to each consuming app,
 before a person reads one description. In the prompt of an agent, the description of a tool is its

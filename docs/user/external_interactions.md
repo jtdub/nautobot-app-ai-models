@@ -8,7 +8,8 @@ endpoints, and the connections to other applications and services.
 ### From the App to Other Systems
 
 The app makes an outbound request only when you run one of its two discovery jobs. No part of the
-app calls an LLM for inference, and no part calls an MCP tool.
+app calls an LLM for inference, and no part calls an MCP tool. A consuming app makes the chat call
+with the agent that `build_agent()` returns.
 
 #### Discover AI Models
 
@@ -35,6 +36,13 @@ The External Integration of the provider gives each request setting:
 | `ca_file_path` | Used in place of `verify_ssl` when it has a value. |
 | `timeout` | Sent to the HTTP client. |
 
+#### Agent chat model
+
+`build_agent()` gives the chat model the remote URL, the Headers, the TLS settings, the timeout,
+and the token of the AI Provider integration. The consuming app runs the agent, and each chat call
+sends these Headers. The Anthropic chat model does not get the TLS settings. The Ollama chat model
+does not get the token. See [Headers](../models/aiprovider.md#headers).
+
 #### MCP Server Discovery
 
 | Property | Value |
@@ -45,16 +53,16 @@ The External Integration of the provider gives each request setting:
 | Response | The capabilities of the server, its own metadata, and what it advertises |
 
 The Job asks for a list only when the handshake said the server offers it. An unsupported method
-raises, and one raised method would fail the whole pass. A list that fails on its own is logged,
-and nothing of that kind is retired: a server having a bad minute must not disable every record
-that somebody reviewed.
+raises, and one raised method would fail the whole pass. When one list fails on its own, the Job
+logs the failure and retires nothing of that kind. A short failure of a server must not disable
+every record that somebody reviewed.
 
 A `stdio` server is a subprocess of its client, so a Nautobot worker cannot reach one. This app
 does not speak HTTP+SSE. Discovery skips both and says so. Register their tools by hand.
 
-WARNING: A credential belongs to the host that it was configured for, and a redirect is that host
-naming a different one. Neither job obeys an HTTP redirect to another origin while it carries the
-headers of the integration.
+WARNING: A credential belongs to its configured host. In a redirect, that host names a different
+host. Neither job obeys an HTTP redirect to another origin while it carries the headers of the
+integration.
 
 This job needs the optional `discovery` extra, which brings the MCP client library:
 

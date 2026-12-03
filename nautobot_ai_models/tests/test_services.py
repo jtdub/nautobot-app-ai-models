@@ -1,8 +1,8 @@
 """Test the MCP service layer.
 
 No test opens a socket: the client is injected through ``discover(client=...)``. Some tests reach
-for a private helper, because ``_cause`` and ``_redirect_safe_client_class`` are where two of this
-module's security properties live.
+for a helper, because ``_cause`` and ``integrations.redirect_safe_client_class`` are where two of
+this module's security properties live.
 """
 
 # pylint: disable=protected-access
@@ -17,7 +17,7 @@ from nautobot.apps.testing import TestCase
 from nautobot.extras.models import ExternalIntegration, Secret, SecretsGroup, SecretsGroupAssociation
 from nautobot.tenancy.models import Tenant
 
-from nautobot_ai_models import models
+from nautobot_ai_models import integrations, models
 from nautobot_ai_models.choices import AIModelKindChoices, AIUsageBudgetPeriodChoices, MCPTransportChoices
 from nautobot_ai_models.secrets import read_secret
 from nautobot_ai_models.services import mcp, usage
@@ -691,7 +691,7 @@ class RedirectSafeClientTest(TestCase):
 
     def build(self):
         """A client class that strips this app's configured headers off-origin."""
-        return mcp._redirect_safe_client_class(self.FakeBase, self.HEADERS)
+        return integrations.redirect_safe_client_class(self.FakeBase, self.HEADERS)
 
     def test_a_cross_origin_redirect_drops_every_configured_header(self):
         """An operator may authenticate with a header of any name, and it must not travel."""
@@ -722,7 +722,7 @@ class RedirectSafeClientTest(TestCase):
         class NoHook:  # pylint: disable=too-few-public-methods
             """A client library that does not expose its redirect handling."""
 
-        self.assertIsNone(mcp._redirect_safe_client_class(NoHook, self.HEADERS))
+        self.assertIsNone(integrations.redirect_safe_client_class(NoHook, self.HEADERS))
 
 
 class TestUsageBudget(TestCase):

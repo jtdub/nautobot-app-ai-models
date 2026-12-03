@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "nautobot-ai-models"
-version = "1.3.0"
+version = "1.3.1"
 description = "Nautobot app that catalogs LLM providers, LLM models, MCP servers, and MCP tools."
 authors = ["James Williams <james.williams@jtdub.com>"]
 license = "Apache-2.0"
@@ -51,6 +51,8 @@ langgraph = { version = ">=1.2.0,<2.0.0", optional = true }
 langchain-ollama = { version = ">=1.1.0,<2.0.0", optional = true }
 langchain-openai = { version = ">=1.0.0,<2.0.0", optional = true }
 langchain-anthropic = { version = ">=1.0.0,<2.0.0", optional = true }
+# The docs describe how anthropic 2 sends the token; langchain-anthropic alone accepts 0.120.
+anthropic = { version = ">=2.0.0,<3.0.0", optional = true }
 # The Postgres checkpointer. It creates and owns its own tables, outside Django's migrations, which
 # is why `services/checkpoints.py` deletes from them with hand-written SQL.
 #
@@ -113,6 +115,7 @@ agents = [
     "langchain-ollama",
     "langchain-openai",
     "langchain-anthropic",
+    "anthropic",
     "langchain-mcp-adapters",
 ]
 # See the WARNING beside the dependency: this one changes the deployment's database driver, so it
@@ -126,6 +129,7 @@ all = [
     "langchain-ollama",
     "langchain-openai",
     "langchain-anthropic",
+    "anthropic",
     "langchain-mcp-adapters",
 ]
 

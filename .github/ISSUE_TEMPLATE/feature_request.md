@@ -10,14 +10,14 @@ labels:
 * ai-models version:  <!-- Example: 1.0.0 -->
 
 <!--
-    Describe in detail the new functionality you are proposing.
+    Describe in detail the new functionality that you propose.
 -->
 ### Proposed Functionality
 
 <!--
-    Convey an example use case for your proposed feature. Write from the
-    perspective of a user who would benefit from the proposed
-    functionality and describe how.
+    Give an example use case for the feature that you propose. Write it
+    as a user who gets a benefit from the feature. Say what that
+    benefit is.
 --->
 ### Use Case
 

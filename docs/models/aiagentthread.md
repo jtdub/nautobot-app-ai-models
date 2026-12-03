@@ -21,10 +21,10 @@ something for the **Prune Agent Threads** Job to work from.
 ## The user interface reads and deletes
 
 Whatever ran the agent writes this record. There is no add view, no edit view and no bulk edit,
-because there is no form behind them. The list page, the detail page, the change log and the notes
-are read. Deleting a thread is the only change a person makes.
+because there is no form behind them. A person can read the list page, the detail page, the change
+log, and the notes. The only change that a person makes is to delete a thread.
 
-CAUTION: Deleting a thread record leaves its checkpoint rows behind. Run the **Prune Agent
+CAUTION: If you delete a thread record, its checkpoint rows stay. Run the **Prune Agent
 Threads** Job, which deletes both.
 
 ## Fields
@@ -45,7 +45,7 @@ the documentation asks for a deterministic identifier.
 
 A status of `waiting` is an interrupt. The graph paused inside a node, the checkpointer holds
 everything, and a person has to answer before the run goes on. Filter on this status to find every
-decision that nobody has made.
+decision that nobody made yet.
 
 ## The checkpointer needs a driver this app does not install
 
@@ -54,24 +54,24 @@ package. Without psycopg 3 the saver imports and then fails with `no pq wrapper 
 
 The `agents` extra does **not** install it, and that is deliberate.
 
-WARNING: Django prefers psycopg 3 over psycopg2 whenever it can import it. Installing psycopg 3
-therefore changes the database driver of the whole Nautobot deployment, not only of the
-checkpointer. Under psycopg 3, Nautobot's change logging was measured to deadlock: the JSON adapter
+WARNING: Django prefers psycopg 3 over psycopg2 whenever it can import it. If you install psycopg 3,
+it changes the database driver of the whole Nautobot deployment, and not only of the checkpointer.
+A measured test showed a deadlock in Nautobot's change logging under psycopg 3. The JSON adapter
 iterates a queryset on a cursor that is already running a statement, and the write never returns.
 
-An optional extra of one app must not do that to a deployment, so the choice is left to you. If you
-want a Postgres checkpointer, install psycopg 3 yourself, test the change logging first, and treat
-the driver change as the real decision it is.
+An optional extra of one app must not do that to a deployment, so the choice is yours. If you want
+a Postgres checkpointer, install psycopg 3 yourself. Test the change logging first. Treat the driver
+change as a real decision.
 
 The retention functions in this app need none of it. They use Django's own connection, so
 **Prune Agent Threads** works whichever driver is in place.
 
 ## Retention
 
-WARNING: Deleting this record does not delete the checkpoints. Nothing cascades into the tables of
-the checkpointer.
+WARNING: If you delete this record, the checkpoints stay. Nothing cascades into the tables of the
+checkpointer.
 
 Run the **Prune Agent Threads** Job to remove them. It deletes the checkpoints of finished threads
 past `checkpoint_retention_days`. It leaves a running thread and a waiting thread alone, whatever
-their age: a waiting thread has been waiting since somebody stopped looking at it, and deleting its
-state throws away the decision they were asked to make.
+their age. A waiting thread waits for somebody who no longer looks at it. Its state holds the
+decision that this person must make, and a delete throws that decision away.

@@ -9,8 +9,8 @@ WARNING: A rule that arrives as a tool result does not hold as firmly as the sam
 prompt. In a measured comparison, an agent loaded a skill, read a rule in it, and then broke that
 rule on every run. The same rule held when it sat in the system prompt of a subagent.
 
-Use a skill where the cost of ignoring the rule is low. A knowledge base fits well. Where a rule
-must hold, put it in the system prompt of an [AI Agent](aiagent.md), or give the work to a
+Use a skill where it costs little when the agent ignores the rule. A knowledge base fits well. Where
+a rule must hold, put it in the system prompt of an [AI Agent](aiagent.md), or give the work to a
 specialist whose prompt carries it.
 
 ## What a skill is worth
@@ -25,8 +25,8 @@ that carried every policy in its system prompt.
 | --- | --- | --- | --- |
 | `name` | String | Yes | Unique. The name the agent loads the skill by. |
 | `description` | String | No | What area of work this covers, in a few words. |
-| `body` | Text | Yes | The rules. This text is handed to the agent when it loads the skill. |
-| `enabled` | Boolean | Yes | A disabled skill is not offered. |
+| `body` | Text | Yes | The rules. The app gives this text to the agent when it loads the skill. |
+| `enabled` | Boolean | Yes | The app does not offer a disabled skill. |
 
 ## How the agent sees it
 

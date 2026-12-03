@@ -28,7 +28,7 @@ This app does no inference.
 
 ## Kind
 
-Two kinds of model are not interchangeable. They are usually not even the same endpoint.
+Two kinds of model are not interchangeable. They are usually not the same endpoint.
 
 | Kind | What it is for |
 |---|---|
@@ -55,13 +55,13 @@ and a person makes the decision. The job says so in its own log line. `enabled` 
 Five fields record what the model can do. A person fills them in. Discovery cannot learn any of
 them from `GET /v1/models`.
 
-CAUTION: An empty boolean means that nobody has recorded an answer. It does not mean no. Read the
+CAUTION: An empty boolean means that nobody recorded an answer. It does not mean no. Read the
 three states with `is`, never with a truth test.
 
-`supports_tools` is the one that fails loudly. An [AI Agent](aiagent.md) refuses to save when its
-model is recorded as unable to call a tool and the agent has tools or subagents bound to it. A
-supervisor reaches a specialist as a tool as well, so both bindings count. An unrecorded value
-refuses nothing.
+`supports_tools` is the only capability that can stop the save of an agent. An
+[AI Agent](aiagent.md) refuses to save when its model has a recorded no and the agent has tools or
+subagents bound to it. A supervisor reaches a specialist as a tool as well, so both bindings count.
+An unrecorded value refuses nothing.
 
 The two size fields check each other:
 
@@ -118,7 +118,7 @@ frequency_penalty   n                   stop         top_k
 presence_penalty    reasoning_effort    temperature  top_p
 ```
 
-That is an allowlist, not a denylist. The difference is important.
+This list is an allowlist.
 
 WARNING: The keyword surface of a unified LLM client is wide, it uses aliases, and it moves between
 releases. In litellm, `base_url` overrides `api_base`, so a denylist that names `api_base` never
@@ -133,10 +133,10 @@ the request body without a change, so a provider-specific field can travel throu
 request body selects the host that answers, but the allowlist stops at the top level here. Give
 `change_aimodel` only to a person you trust with that.
 
-The app checks the list when it saves a record, and again when it reads the parameters. Once is not
-enough. A fixture, a data migration, or a direct ORM write does not run model validation. The read
-side is where an unchecked key would go to a client. Read the parameters through
-`resolved_parameters`, which drops anything that is not on the list:
+The app checks the list when it saves a record, and again when it reads the parameters. The second
+check is necessary, because a fixture, a data migration, or a direct ORM write does not run model
+validation. The read side is where an unchecked key would go to a client. Read the parameters
+through `resolved_parameters`, which drops anything that is not on the list:
 
 ```python
 >>> ai_model.default_parameters
