@@ -232,7 +232,7 @@ class AIToolAPIViewTest(APIViewTestCases.APIViewTestCase):
 
     model = models.AITool
     choices_fields = ["kind"]
-    update_data = {"enabled": True, "writable": False}
+    update_data = {"enabled": False}
     bulk_update_data = {"enabled": False}
 
     @classmethod
@@ -261,6 +261,12 @@ class AIToolAPIViewTest(APIViewTestCases.APIViewTestCase):
         serializer = AIToolSerializer(context={"request": None})
         for field in ("advertised_read_only", "definition_fingerprint", "last_seen_at"):
             self.assertTrue(serializer.fields[field].read_only, f"{field} should be read-only")
+
+    def test_update_data_changes_the_first_record(self):
+        """The update test needs a change, because CHANGELOG_SKIP_UNCHANGED_SAVES logs no save that changes nothing."""
+        instance = self._get_queryset().first()
+        changed = [field for field, value in self.update_data.items() if getattr(instance, field) != value]
+        self.assertTrue(changed, f"update_data does not change {instance}")
 
 
 class AIAgentAPIViewTest(RegistryAPIPayloadsMixin, APIViewTestCases.APIViewTestCase):
