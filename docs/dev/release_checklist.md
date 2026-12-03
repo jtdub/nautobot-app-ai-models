@@ -3,7 +3,7 @@
 This document is for an app maintainer. It gives the steps to release a new version of the app.
 
 !!! important
-    Before starting, make sure your **local** `develop`, `main`, and (if applicable) the current LTM branch are all up to date with upstream!
+    Before you start, make sure that your **local** `develop`, `main`, and (if applicable) the current LTM branch are up to date with upstream.
 
     ```
     git fetch
@@ -36,7 +36,7 @@ Update the compatibility matrix if it changes, for example when the minimum supp
 Commit each documentation change from the sections below before you continue with the release.
 
 !!! tip
-    Fire up the documentation server in your development environment with `poetry run mkdocs serve`! This allows you to view the documentation site locally (the link is in the output of the command) and automatically rebuilds it as you make changes.
+    Start the documentation server in your development environment with `poetry run mkdocs serve`. You can then view the documentation site locally (the link is in the output of the command). The server rebuilds the site when you make a change.
 
 ### Verify the Installation and Upgrade Steps
 
@@ -95,7 +95,7 @@ Change the package version with `poetry version` ([poetry docs](https://python-p
 The new version must be a valid semver string or a valid bump rule: `patch`, `minor`, `major`, `prepatch`, `preminor`, `premajor`, or `prerelease`. Use a bump rule where you can.
 
 !!! warning
-    This guide uses `1.4.2` as the new version in its examples, so change it to match the version you bumped to in the previous step! Every. single. time. you. copy/paste commands!
+    This guide uses `1.4.2` as the new version in its examples. Change it to the version from the previous step each time you copy a command.
 
 Show the current version with no arguments:
 
@@ -136,9 +136,9 @@ Bumping version from 1.1.0 to 1.1.1
 
 !!! note
     - This project uses `towncrier` to track human readable changes, so all merged PRs will have one or more entries in the release notes.
-    - The changelog must adhere to the [Keep a Changelog](https://keepachangelog.com/) style guide for any manual changes you may need to make.
-    - You will need to have the project's poetry environment built at this stage, as the towncrier command runs **locally only**. If you don't have it, run `poetry install` first.
-    - You can also set the version explicitly with `invoke generate-release-notes --version 1.4.2` if it needs to be different from what's in `pyproject.toml`.
+    - A manual change to the changelog must obey the [Keep a Changelog](https://keepachangelog.com/) style guide.
+    - The towncrier command runs **locally only**, so you need the poetry environment of the project at this stage. If you do not have it, run `poetry install` first.
+    - You can also set the version explicitly with `invoke generate-release-notes --version 1.4.2` if it must be different from the version in `pyproject.toml`.
 
 First, create a release branch from `develop` with `git switch -c release-1.4.2 develop`. Then generate the release notes with `invoke generate-release-notes`.
 
@@ -153,7 +153,7 @@ Commit the staged changes with `git commit -m "Release v1.4.2"`, then run `git p
 Open a pull request named `Release v1.4.2` to merge your release branch into `main`. Copy the release notes into the body of the pull request.
 
 !!! important
-    Do not squash merge this branch into `main`. Make sure to select `Create a merge commit` when merging in GitHub.
+    Do not squash merge this branch into `main`. Select `Create a merge commit` when you merge in GitHub.
 
 Merge the PR after CI finishes.
 
@@ -161,15 +161,15 @@ Merge the PR after CI finishes.
 
 Draft a [new release](https://github.com/jtdub/nautobot-app-ai-models/releases/new) with these values.
 
-* **Tag:** Input current version (e.g. `v1.4.2`) and select `Create new tag: v1.4.2 on publish`
+* **Tag:** Enter the current version (for example `v1.4.2`) and select `Create new tag: v1.4.2 on publish`
 * **Target:** `main`
-* **Title:** Version and date (e.g. `v1.4.2 - 2024-04-02`)
+* **Title:** Version and date (for example `v1.4.2 - 2024-04-02`)
 
 Select "Generate Release Notes". Then edit the generated content:
 
 - Cut each generated entry down to the username of the contributor. For example, change `* Updated dockerfile by @nautobot_user in https://github.com/jtdub/nautobot-app-ai-models/pull/123` to `* @nautobot_user`.
-    - This should give you the list for the new `Contributors` section.
-    - Make sure there are no duplicated entries.
+    - This gives you the list for the new `Contributors` section.
+    - Make sure that there are no duplicate entries.
 - Replace the `What's Changed` section with the change description from the release PR, which towncrier generated.
 - Leave the `New Contributors` list as it is, if the list exists.
 
@@ -215,13 +215,13 @@ Bumping version from 1.4.2 to 1.4.3a0
 ```
 
 !!! important
-    Do not squash merge this branch into `develop`. Make sure to select `Create a merge commit` when merging in GitHub.
+    Do not squash merge this branch into `develop`. Select `Create a merge commit` when you merge in GitHub.
 
 Open a PR from `release-1.4.2-to-develop` against `develop`. Wait for CI to pass, then merge it.
 
 ### Final checks
 
-CI now runs, or has finished, for the `v1.4.2` tag. It publishes a package to PyPI and adds it to the GitHub Release. Check that this happened.
+CI now runs for the `v1.4.2` tag, or it already finished. It publishes a package to PyPI and adds it to the GitHub Release. Check that this happened.
 
 ReadTheDocs also builds the documentation for the tag. If you read this page online, refresh it and look for the new version in the fly-out menu at the bottom right.
 

@@ -5,7 +5,7 @@ The project has a light [development environment](dev_environment.md) that uses 
 The project obeys the Network to Code software development guidelines. It uses these tools:
 
 - Python linting and formatting: `pylint` and `ruff`.
-- YAML linting is done with `yamllint`.
+- YAML linting: `yamllint`.
 - Django unit tests, to make sure that the app works correctly.
 - Django Template linting: `djlint`
 - Django Template formatting: `djhtml`

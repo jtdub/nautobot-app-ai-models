@@ -17,9 +17,9 @@ The [Invoke](http://www.pyinvoke.org/) library gives helper commands for the env
 - `project_name`: the default docker compose project name (default: `ai-models`)
 - `python_ver`: the version of Python to use as a base for any built docker containers (default: 3.12)
 - `local`: a boolean flag. It says whether an invoke task runs on the host or in the Docker containers (default: False, which runs the command in a container)
-- `compose_dir`: the full path to a directory containing the project compose files
+- `compose_dir`: the full path to a directory that contains the project compose files
 - `compose_files`: a list of compose files applied in order (see [Multiple Compose files](https://docs.docker.com/compose/extends/#multiple-compose-files) for more information)
-- `ephemeral_ports`: Setting this value to `true` and not using any custom compose files will make all Nautobot containers with published ports expose themselves with dynamic ports. This is useful when running multiple Nautobot versions at the same time on the same machine so you won't experience system port conflicts. If setting `compose_files`, this will have no effect so please ensure to manually add the applicable `docker-compose.ephemeral-ports.yml` file or files to your list.
+- `ephemeral_ports`: set it to `true`, with no custom compose files, and each Nautobot container with a published port uses a dynamic port. It lets you run more than one Nautobot version on the same machine at the same time, with no system port conflict. It has no effect when you set `compose_files`. In that case, add the applicable `docker-compose.ephemeral-ports.yml` file or files to your list by hand.
 
 **Invoke** gives [several methods](https://docs.pyinvoke.org/en/stable/concepts/configuration.html) to override these options. The simplest is an environment variable named `INVOKE_NAUTOBOT_AI_MODELS_VARIABLE_NAME`, where `VARIABLE_NAME` is the option to override. `compose_files` is the one exception. It is a list, so you must override it in a YAML file. Start from the example file `invoke.example.yml` in this directory.
 
@@ -30,9 +30,9 @@ The [Invoke](http://www.pyinvoke.org/) library gives helper commands for the env
 
 [Python Poetry](https://python-poetry.org/) manages this project. Your development environment needs these three things:
 
-1. Install Poetry, see the [Poetry documentation](https://python-poetry.org/docs/#installation) for your operating system.
-2. Install Docker, see the [Docker documentation](https://docs.docker.com/get-docker/) for your operating system.
-3. Install Docker-compose, see the [Docker-compose documentation](https://github.com/docker/compose) for your operation system.
+1. Install Poetry. See the [Poetry documentation](https://python-poetry.org/docs/#installation) for your operating system.
+2. Install Docker. See the [Docker documentation](https://docs.docker.com/get-docker/) for your operating system.
+3. Install Docker-compose. See the [Docker-compose documentation](https://github.com/docker/compose) for your operating system.
 
 After you install Poetry and Docker, run these commands in the root of the repository. They install the other development dependencies in an isolated Python virtual environment:
 
@@ -44,7 +44,7 @@ invoke build
 invoke start
 ```
 
-The Nautobot server can now be accessed at [http://localhost:8080](http://localhost:8080) and the live documentation at [http://localhost:8001](http://localhost:8001).
+You can now open the Nautobot server at [http://localhost:8080](http://localhost:8080) and the live documentation at [http://localhost:8001](http://localhost:8001).
 
 `invoke start` and `invoke debug` write the published host port mappings to `.service_ports.json`. The file lists only the services that publish a port to the host. With ephemeral ports, Docker assigns a dynamic host port and the file records it. With fixed ports, the file records the static value.
 
@@ -54,8 +54,8 @@ To turn on ephemeral ports, set `INVOKE_NAUTOBOT_AI_MODELS_EPHEMERAL_PORTS=1`. T
 
 Use one of these two commands to stop or to destroy the development environment.
 
-- **invoke stop** - Stop the containers, but keep all underlying systems intact
-- **invoke destroy** - Stop and remove each container and volume. CAUTION: This deletes the volume, so you lose the data in it.
+- **invoke stop**: Stop the containers, but keep all underlying systems intact
+- **invoke destroy**: Stop and remove each container and volume. CAUTION: This deletes the volume, so you lose the data in it.
 
 ### Local Poetry Development Environment
 
@@ -80,7 +80,7 @@ nautobot-server migrate
 ```
 
 !!! note
-    If you want to develop on the latest develop branch of Nautobot, run the following command: `poetry add --optional git+https://github.com/nautobot/nautobot@develop`. After the `@` symbol must match either a branch or a tag.
+    If you want to develop on the latest develop branch of Nautobot, run the following command: `poetry add --optional git+https://github.com/nautobot/nautobot@develop`. The text after the `@` symbol must be a branch or a tag.
 
 You can now run a `nautobot-server` command, as the [Nautobot documentation](https://docs.nautobot.com/projects/core/en/stable/user-guide/administration/tools/nautobot-server/) describes. For example, start the development server:
 
@@ -88,13 +88,13 @@ You can now run a `nautobot-server` command, as the [Nautobot documentation](htt
 nautobot-server runserver 0.0.0.0:8080 --insecure
 ```
 
-Nautobot server can now be accessed at [http://localhost:8080](http://localhost:8080).
+You can now open the Nautobot server at [http://localhost:8080](http://localhost:8080).
 
 Start the Nautobot **runserver** command in a separate shell. You can then continue to develop and manage the web server apart from each other.
 
 ### Updating the Documentation
 
-The documentation dependencies are pinned to exact versions, which gives a consistent result. The `pyproject.toml` file defines them for the development environment.
+The project pins the documentation dependencies to exact versions, which gives a consistent result. The `pyproject.toml` file defines them for the development environment.
 
 ### CLI Helper Commands
 
@@ -155,8 +155,8 @@ Poetry replaces the "virtualenv" commands, in both environments. The virtual env
 
 The `pyproject.toml` file lists the dependencies of the project:
 
-- `tool.poetry.dependencies` - the main list of dependencies.
-- `tool.poetry.group.dev.dependencies` - the development dependencies, for the lint, the test, and the documentation build.
+- `tool.poetry.dependencies`: the main list of dependencies.
+- `tool.poetry.group.dev.dependencies`: the development dependencies, for the lint, the test, and the documentation build.
 
 The `poetry shell` command creates a virtual environment and enables it. Each command after that runs in the environment. This is the same as `source venv/bin/activate` with a virtualenv. Run `poetry install` to install the dependencies in the environment. It installs **both** the project and the development dependencies.
 
@@ -232,7 +232,7 @@ After the containers start, open a web browser and go to:
 - A live version of the documentation at [http://localhost:8001](http://localhost:8001)
 
 !!! note
-	Sometimes the containers take a minute to fully spin up. If the page doesn't load right away, wait a minute and try again.
+	The containers can take a minute to start. If the page does not load at once, wait a minute and try again.
 
 ### Invoke - Creating a Superuser
 
@@ -243,7 +243,7 @@ The Nautobot development image creates a superuser when `creds.env` sets these v
 - `NAUTOBOT_SUPERUSER_PASSWORD=admin`
 
 !!! note
-	The default username is **admin**, but can be overridden by specifying **NAUTOBOT_SUPERUSER_USERNAME**.
+	The default username is **admin**. To change it, set **NAUTOBOT_SUPERUSER_USERNAME**.
 
 To create another superuser, run these commands.
 
@@ -301,15 +301,15 @@ Your environment is now set up. The Docker containers run, and you are signed in
 
 You can now develop your app in the project folder.
 
-The root directory is mounted in the Docker containers. Thus **each** change to a file here goes straight to the app code that runs in Docker.
+Docker mounts the root directory in the containers. Thus **each** change to a file here goes straight to the app code that runs in Docker.
 
 !!! warning
-	There are a few exceptions to this, as outlined in the section [To Rebuild or Not To Rebuild](#to-rebuild-or-not-to-rebuild).
+	Some exceptions apply. See the section [To Rebuild or Not To Rebuild](#to-rebuild-or-not-to-rebuild).
 
 The Django process reloads itself when you save a file. It takes a few seconds. For example, save a change to `tables.py`, and your web browser shows the result at once.
 
 !!! note
-	You may get connection refused while Django reloads, but it should be refreshed fairly quickly.
+	While Django reloads, you can get a "connection refused" error. The reload takes a short time.
 
 ### Docker Logs
 
@@ -320,10 +320,10 @@ To debug a problem, read the logs in the Docker containers.
 ```
 
 !!! note
-	The `-f` tag will keep the logs open, and output them in realtime as they are generated.
+	The `-f` flag keeps the logs open and shows each new line in real time.
 
 !!! info
-    Want to limit the log output even further? Use the `--tail <#>` command line argument in conjunction with `-f`.
+    To show less log output, use the `--tail <#>` command line argument with `-f`.
 
 This app is named `ai-models`, so the command is usually `docker logs nautobot_ai_models_nautobot_1 -f`. `docker ps` gives the name of each running container.
 
@@ -337,7 +337,7 @@ Two cases need a rebuild.
 
 ### Updating Environment Variables
 
-To add an environment variable for Nautobot to use, add it to the `development/development.env` file. This changes the container shell, not Django. Django restarts itself on a change; the container shell does not.
+To add an environment variable for Nautobot to use, add it to the `development/development.env` file. This changes the container shell, not Django. Django restarts itself on a change, but the container shell does not.
 
 To apply a new environment variable, stop the running images, rebuild them, and start them again. Three commands do this:
 
@@ -386,7 +386,7 @@ Before you continue, edit `development/nautobot_config.py`. Add the name of the 
 After the containers start, your Nautobot instance shows the new app.
 
 !!! note
-    You can even launch an `ngrok` service locally on your laptop, pointing to port 8080 (such as for chatops development), and it will point traffic directly to your Docker images.
+    You can also start an `ngrok` service on your laptop that points to port 8080, for example for chatops development. It sends traffic directly to your Docker images.
 
 ### Updating Python Version
 
@@ -430,13 +430,13 @@ You can also set the `INVOKE_NAUTOBOT_AI_MODELS_NAUTOBOT_VER` variable.
 
 ### Python Shell
 
-To drop into a Django shell for Nautobot (in the Docker container) run:
+To open a Django shell for Nautobot in the Docker container, run:
 
 ```bash
 ➜ invoke nbshell
 ```
 
-This is the same as running:
+This is the same as these commands:
 
 ```bash
 ➜ invoke cli
@@ -451,7 +451,7 @@ Django also has a richer shell. It uses iPython and imports each model for you:
 ➜ invoke shell-plus
 ```
 
-This is the same as running:
+This is the same as these commands:
 
 ```bash
 ➜ invoke cli
