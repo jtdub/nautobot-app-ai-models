@@ -11,7 +11,7 @@ one by hand. That is the only way to register the tools of a `stdio` server.
 The MCP specification tells a client to treat the annotations of a server as untrusted. Thus this
 model keeps the claim of the server apart from the decision of a person.
 
-- **`writable`** is set by a person. This is the field that a consuming app reads. It defaults to
+- **`writable`** is the decision of a person. This is the field that a consuming app reads. It defaults to
   `True`. A wrong guess in this direction costs a review. A wrong guess the other way tells each
   consuming app that a tool is safe when it is not. Discovery never writes this field.
 - **`advertised_read_only`** is a copy of the `readOnlyHint` annotation of the server. It is empty
@@ -55,10 +55,10 @@ The default is `True`. A newly discovered tool arrives switched on.
 Set it to `False`. Discovery then writes `enabled = False` on a new tool, and a person turns the
 tool on.
 
-`writable` and `enabled` answer different questions. That is why the careful default on one does
-not cover the other. `writable` says that a tool needs a review before each call. `enabled` says
-that the tool is on offer at all. A tool that nobody has read is not only a tool that changes
-something. It is a tool whose description nobody has examined.
+`writable` and `enabled` answer different questions, so the careful default on one does not cover
+the other. `writable` says that a tool needs a review before each call. `enabled` says that the
+tool is on offer at all. A tool that nobody read can change something, and nobody examined its
+description either.
 
 ### `disable_on_definition_change`
 

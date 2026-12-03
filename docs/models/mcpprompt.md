@@ -13,7 +13,7 @@ a target on [AI Agent Tool](aiagenttool.md).
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `mcp_server` | MCP Server | Yes | Deleting the server deletes its prompts. |
+| `mcp_server` | MCP Server | Yes | If you delete the server, you also delete its prompts. |
 | `name` | String | Yes | The prompt name on the wire. Unique within its server, and case sensitive. |
 | `title` | String | No | The display name the server offered. |
 | `description` | Text | No | What the prompt is for, as advertised. |
@@ -42,9 +42,9 @@ An [AI Agent Tool](aiagenttool.md) exists because the name and the description a
 whether it calls a tool, and a bad pair fails in silence. An operator has to be able to correct
 that on the binding.
 
-A prompt that a person picks from a list has no such pressure, so there is no binding table. When
-a consuming app needs an agent to select a prompt for itself, that is a target on `AIAgentTool`
-beside the MCP tool and the AI tool, not a second binding table. `AIAgentTool.mcp_kind` returns
+A prompt that a person picks from a list does not need that correction, so there is no binding
+table. A consuming app can need an agent that selects a prompt for itself. For that,
+`AIAgentTool` has a prompt target beside the MCP tool and the AI tool. `AIAgentTool.mcp_kind` returns
 `prompt` for such a binding, and the app's detail page shows the agents that may use this prompt.
 
 ## Discovery
