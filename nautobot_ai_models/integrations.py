@@ -1,9 +1,10 @@
-"""Four things that every caller of an `ExternalIntegration` needs, written once.
+"""Five things that every caller of an `ExternalIntegration` needs, written once.
 
 `discovery.py`, `services/mcp.py`, and `services/agents.py` read the same integration and need the
-same four answers: the timeout, the TLS verify setting, the rendered value of a Jinja2 field, and
-the digest that stands for a definition. Each module held its own copy. Two modules that compute a
-digest differently make an approval gate that two tool sources pass differently.
+same five answers: the timeout, the TLS verify setting, the rendered value of a Jinja2 field, the
+digest that stands for a definition, and an HTTP client that keeps the headers on their origin.
+Each module held its own copy. Two modules that compute a digest differently make an approval gate
+that two tool sources pass differently.
 
 This is a leaf module. It imports no model and no service, so anything may import it.
 """
@@ -92,3 +93,42 @@ def canonical_digest(fields):
     """
     canonical = json.dumps(fields, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def redirect_safe_client_class(base_class, protected_headers):
+    """Build an HTTP client that drops the integration's headers on a cross-origin redirect.
+
+    A client must follow a redirect, because ``/mcp`` to ``/mcp/`` is ordinary. An HTTP client
+    strips ``Authorization`` only when the origin changes, so a host that answers
+    ``302 Location: https://elsewhere/`` would receive an ``X-Api-Key`` verbatim.
+
+    Args:
+        base_class: The client class to subclass.
+        protected_headers: The header names to drop off-origin.
+
+    Returns:
+        type | None: The subclass, or None when the library exposes no redirect hook. The caller
+            then refuses redirects, which fails loudly instead of a quiet leak.
+    """
+    if not hasattr(base_class, "_redirect_headers"):
+        return None
+
+    lowered = {name.lower() for name in protected_headers}
+
+    class _RedirectSafeClient(base_class):  # pylint: disable=too-few-public-methods
+        """Strip the integration's headers whenever a redirect leaves the origin."""
+
+        def _redirect_headers(self, request, url, method):
+            headers = super()._redirect_headers(request, url, method)
+            same_origin = (url.scheme, url.host, url.port) == (
+                request.url.scheme,
+                request.url.host,
+                request.url.port,
+            )
+            if not same_origin:
+                for name in list(headers.keys()):
+                    if name.lower() in lowered:
+                        del headers[name]
+            return headers
+
+    return _RedirectSafeClient

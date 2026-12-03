@@ -1,0 +1,1 @@
+Changed each agent chat call to also send the Headers that an External Integration already has for model discovery.

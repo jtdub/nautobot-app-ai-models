@@ -1,0 +1,1 @@
+Added the External Integration Headers to each chat model that an agent uses, so a provider such as OpenCode Go gets its required header.

@@ -24,7 +24,12 @@ from nautobot.apps.choices import SecretsGroupSecretTypeChoices
 from nautobot_ai_models.app_settings import DISABLE_ON_DEFINITION_CHANGE, NEW_TOOLS_ENABLED, app_setting
 from nautobot_ai_models.choices import MCPTransportChoices
 from nautobot_ai_models.constants import DEFAULT_TIMEOUT_SECONDS
-from nautobot_ai_models.integrations import canonical_digest, integration_timeout, render_field
+from nautobot_ai_models.integrations import (
+    canonical_digest,
+    integration_timeout,
+    redirect_safe_client_class,
+    render_field,
+)
 from nautobot_ai_models.models import MCPPrompt, MCPResource, MCPTool
 from nautobot_ai_models.secrets import read_secret
 from nautobot_ai_models.services.exceptions import MCPCallError, MCPConfigurationError
@@ -724,45 +729,6 @@ def _as_dict(value):
     return {}
 
 
-def _redirect_safe_client_class(base_class, protected_headers):
-    """Build an HTTP client that drops the integration's headers on a cross-origin redirect.
-
-    The session must follow a redirect, because ``/mcp`` to ``/mcp/`` is ordinary. An HTTP client
-    strips ``Authorization`` only when the origin changes, so a server that answers
-    ``302 Location: https://elsewhere/`` would receive an ``X-Api-Key`` verbatim.
-
-    Args:
-        base_class: The client class to subclass.
-        protected_headers: The header names to drop off-origin.
-
-    Returns:
-        type | None: The subclass, or None when the library exposes no redirect hook. The caller
-            then refuses redirects, which fails loudly instead of a quiet leak.
-    """
-    if not hasattr(base_class, "_redirect_headers"):
-        return None
-
-    lowered = {name.lower() for name in protected_headers}
-
-    class _RedirectSafeClient(base_class):  # pylint: disable=too-few-public-methods
-        """Strip the integration's headers whenever a redirect leaves the origin."""
-
-        def _redirect_headers(self, request, url, method):
-            headers = super()._redirect_headers(request, url, method)
-            same_origin = (url.scheme, url.host, url.port) == (
-                request.url.scheme,
-                request.url.host,
-                request.url.port,
-            )
-            if not same_origin:
-                for name in list(headers.keys()):
-                    if name.lower() in lowered:
-                        del headers[name]
-            return headers
-
-    return _RedirectSafeClient
-
-
 class _StreamableHTTPClient:  # pylint: disable=too-few-public-methods
     """One MCP session per discovery pass, over HTTP and nothing else.
 
@@ -880,7 +846,7 @@ class _StreamableHTTPClient:  # pylint: disable=too-few-public-methods
 
     def _run(self, connection, operation):
         """Open a session, do one thing, close it."""
-        client_class = _redirect_safe_client_class(self._http_client_class, connection.headers)
+        client_class = redirect_safe_client_class(self._http_client_class, connection.headers)
         follow_redirects = client_class is not None
         if client_class is None:
             client_class = self._http_client_class

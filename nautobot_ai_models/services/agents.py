@@ -38,7 +38,12 @@ from nautobot_ai_models.choices import (
     SubagentInputModeChoices,
 )
 from nautobot_ai_models.constants import ADDRESSED_PROVIDER_TYPES
-from nautobot_ai_models.integrations import integration_timeout, integration_verify, render_field
+from nautobot_ai_models.integrations import (
+    integration_timeout,
+    integration_verify,
+    redirect_safe_client_class,
+    render_field,
+)
 from nautobot_ai_models.secrets import read_secret
 from nautobot_ai_models.tools import get_registered_tool
 
@@ -46,6 +51,14 @@ logger = logging.getLogger(__name__)
 
 WIRE_NAME_PATTERN = re.compile(r"[^A-Za-z0-9_-]")
 WIRE_NAME_MAX = 64
+
+HEADER_NAME_PATTERN = re.compile(r"[!#$%&'*+\-.^_`|~0-9A-Za-z]+")
+"""An HTTP token, the only form of header name that an HTTP client sends."""
+
+HEADER_VALUE_PATTERN = re.compile(
+    r"(?:[^\x00-\x08\x0a-\x1f\x7f\t ](?:[^\x00-\x08\x0a-\x1f\x7f]*[^\x00-\x08\x0a-\x1f\x7f\t ])?)?"
+)
+"""A header value with no control character, and no space or tab at the start or the end."""
 
 CALLABLE_TRANSPORTS = (MCPTransportChoices.TYPE_STREAMABLE_HTTP,)
 
@@ -115,7 +128,7 @@ def chat_model_for(ai_model, *, ai_agent=None):
     """Build the LangChain chat model for one registry row.
 
     This function reads the provider's ExternalIntegration on every build, so a rotated credential
-    reaches the next build.
+    reaches the next build. The chat model also sends the rendered Headers of that integration.
 
     The dialect decides the client class. An OpenAI-compatible endpoint and a native Ollama endpoint
     can share a host, but the compatibility layer returns no tool calls. `AIProvider.provider_type`
@@ -130,8 +143,9 @@ def chat_model_for(ai_model, *, ai_agent=None):
         A LangChain chat model.
 
     Raises:
-        AgentBuildError: The dialect has no client here, or it needs a remote URL that the
-            integration does not carry.
+        AgentBuildError: The dialect has no client here, it needs a remote URL that the integration
+            does not carry, the Headers do not render to a JSON object, a header cannot be sent, or
+            the installed client cannot keep the Headers on their host.
         ImproperlyConfigured: LangChain is not installed.
     """
     provider = ai_model.provider
@@ -151,6 +165,7 @@ def chat_model_for(ai_model, *, ai_agent=None):
             "Add one to _CHAT_MODEL_BUILDERS beside the choice."
         )
 
+    headers = _headers_for(integration, provider)
     parameters = {**ai_model.resolved_parameters, **_generation_overrides(ai_model, ai_agent)}
     parameters.setdefault("timeout", integration_timeout(integration))
 
@@ -160,7 +175,55 @@ def chat_model_for(ai_model, *, ai_agent=None):
         token=_token_for(integration),
         parameters=parameters,
         verify=integration_verify(integration),
+        headers=headers,
     )
+
+
+def _headers_for(integration, provider):
+    """Return the rendered Headers of an integration, as text that an HTTP client can send.
+
+    No error holds a header value, because a header can hold a credential.
+
+    Raises:
+        AgentBuildError: The Headers do not render to a JSON object, or a header cannot be sent.
+    """
+    rendered = render_field(integration, "render_headers", provider, AgentBuildError, include_error=False)
+    if not isinstance(rendered, dict):
+        raise AgentBuildError(f"External integration '{integration}' has Headers that do not render to a JSON object.")
+
+    cannot_send = f"External integration '{integration}' has a header that an HTTP client cannot send."
+    headers = {}
+    for name, value in rendered.items():
+        if not _sendable(name, HEADER_NAME_PATTERN):
+            raise AgentBuildError(cannot_send)
+        text = _header_text(value)
+        if text is None:
+            raise AgentBuildError(
+                f"External integration '{integration}' has a value for header '{name}' that is not a string, "
+                "a number, or a boolean."
+            )
+        if not _sendable(text, HEADER_VALUE_PATTERN):
+            raise AgentBuildError(cannot_send)
+        headers[name] = text
+    return headers
+
+
+def _header_text(value):
+    """Return a JSON scalar in its JSON spelling, or None for any other value."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (str, int, float)):
+        return str(value)
+    return None
+
+
+def _sendable(text, pattern):
+    """Return True if an HTTP client can put this text in a header line."""
+    try:
+        text.encode("ascii")
+    except UnicodeEncodeError:
+        return False
+    return pattern.fullmatch(text) is not None
 
 
 def _generation_overrides(ai_model, ai_agent):
@@ -215,26 +278,55 @@ def _token_for(integration):
     return None
 
 
-def _ollama_chat_model(ai_model, *, url, token, parameters, verify=True):
-    """The native Ollama client, which is the one that returns tool calls."""
+def _redirect_safe_clients(sync_class, async_class, headers, **client_kwargs):
+    """Return a sync and an async HTTP client that do not send `headers` to another host.
+
+    A library without the redirect hook gets clients that follow no redirect. That fails visibly,
+    where a quiet leak would not.
+    """
+    safe_sync = redirect_safe_client_class(sync_class, headers)
+    safe_async = redirect_safe_client_class(async_class, headers)
+    if safe_sync is None or safe_async is None:
+        logger.warning(
+            "The HTTP client does not expose its redirect hook, so redirects will not be followed. "
+            "A provider that redirects its endpoint cannot be reached."
+        )
+        return sync_class(follow_redirects=False, **client_kwargs), async_class(follow_redirects=False, **client_kwargs)
+    return safe_sync(follow_redirects=True, **client_kwargs), safe_async(follow_redirects=True, **client_kwargs)
+
+
+def _ollama_chat_model(ai_model, *, url, token, parameters, verify=True, headers=None):  # pylint: disable=too-many-arguments
+    """The native Ollama client, which is the one that returns tool calls.
+
+    The Ollama client builds its own HTTP client, so with headers it follows no redirect.
+    """
     from langchain_ollama import ChatOllama  # pylint: disable=import-outside-toplevel
 
     del token
     settings = dict(parameters)
     if "max_tokens" in settings:
         settings["num_predict"] = settings.pop("max_tokens")
-    if verify is not True:
-        settings.setdefault("client_kwargs", {"verify": verify})
+    client_kwargs = {
+        **({"verify": verify} if verify is not True else {}),
+        **({"headers": headers, "follow_redirects": False} if headers else {}),
+    }
+    if client_kwargs:
+        settings["client_kwargs"] = client_kwargs
     return ChatOllama(model=ai_model.name, base_url=url, **settings)
 
 
-def _openai_chat_model(ai_model, *, url, token, parameters, verify=True):
+def _openai_chat_model(ai_model, *, url, token, parameters, verify=True, headers=None):  # pylint: disable=too-many-arguments
     """OpenAI itself, and anything speaking its API shape at another address."""
     import httpx  # pylint: disable=import-outside-toplevel
     from langchain_openai import ChatOpenAI  # pylint: disable=import-outside-toplevel
 
     parameters = dict(parameters)
-    if verify is not True:
+    if headers:
+        parameters["default_headers"] = headers
+        parameters["http_client"], parameters["http_async_client"] = _redirect_safe_clients(
+            httpx.Client, httpx.AsyncClient, headers, verify=verify
+        )
+    elif verify is not True:
         parameters.setdefault("http_client", httpx.Client(verify=verify))
         parameters.setdefault("http_async_client", httpx.AsyncClient(verify=verify))
 
@@ -246,15 +338,27 @@ def _openai_chat_model(ai_model, *, url, token, parameters, verify=True):
     )
 
 
-def _anthropic_chat_model(ai_model, *, url, token, parameters, verify=True):
+def _anthropic_chat_model(ai_model, *, url, token, parameters, verify=True, headers=None):  # pylint: disable=too-many-arguments
     """Build the Anthropic chat model.
 
-    `ChatAnthropic` exposes no HTTP client, so this function cannot apply the integration's TLS
-    settings. It reports that instead. Verification stays on, and an operator who set a CA file learns
-    that the file did nothing.
+    This function does not apply the integration's TLS settings. It reports that instead.
+    Verification stays on, and an operator who set a CA file learns that the file did nothing.
     """
+    import httpx2  # pylint: disable=import-outside-toplevel
     from langchain_anthropic import ChatAnthropic  # pylint: disable=import-outside-toplevel
 
+    parameters = dict(parameters)
+    if headers:
+        if "http_client" not in ChatAnthropic.model_fields:
+            raise AgentBuildError(
+                f"AI model {ai_model} is on Anthropic, and its integration has Headers. The installed "
+                "langchain-anthropic takes no HTTP client, so it cannot keep the Headers on their host. "
+                "Install langchain-anthropic 1.7.13 or later."
+            )
+        parameters["default_headers"] = headers
+        parameters["http_client"], parameters["http_async_client"] = _redirect_safe_clients(
+            httpx2.Client, httpx2.AsyncClient, headers
+        )
     if verify is not True:
         logger.warning(
             "AI model %s is on Anthropic, whose client takes no TLS settings. The integration's "

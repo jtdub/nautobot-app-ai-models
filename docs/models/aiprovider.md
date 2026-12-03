@@ -98,3 +98,57 @@ asks one question in place of two.
 Attach a Secrets Group to the External Integration. Keep the API key as a secret with the access
 type `HTTP(S)` and the secret type `token`. The app reads the key at the point of use. It never
 keeps the value.
+
+## Headers
+
+Some providers refuse a call that does not have an extra HTTP header. Put that header in the
+**Headers** field of the External Integration, as a JSON object.
+
+WARNING: A header value is not secret. The chat model shows it in its text form and in LangSmith
+traces. Keep a credential in the Secrets Group.
+
+For example, OpenCode Go refuses each call that has no `x-opencode-session` header. Set up the
+provider like this:
+
+| Setting | Value |
+|---|---|
+| `provider_type` of the AI Provider | `openai_compatible` |
+| **Remote URL** of the External Integration | `https://opencode.ai/inference/go/openai/v1` |
+| **Headers** of the External Integration | `{"x-opencode-session": "nautobot-{{ obj.name }}"}` |
+| Secrets Group of the External Integration | The OpenCode Go API key, as a `token` secret. See [Credentials](#credentials). |
+
+The **Discover AI Models** Job and the chat model that `build_agent()` makes both send these
+Headers. Each renders a header value as a Jinja2 template, with `obj` set to the AI Provider. An
+MCP Server uses the Headers of its own External Integration.
+
+A header value is a string, a number, or a boolean. A number or a boolean goes out in its JSON
+spelling, for example `3` or `true`. The build of a chat model stops with an error for these
+Headers:
+
+- A template that does not render, or Headers that do not render to a JSON object.
+- A value that is null, an object, or a list.
+- A name that is not an HTTP token, for example a name with a space or a colon, or an empty name.
+- A value with a control character other than an inner tab, or with a space or a tab at the start or the end.
+- A name or a value with a character outside ASCII.
+
+The error names the External Integration. It does not show a header value.
+
+The chat model does not send the Headers to another host after a redirect, the same as discovery
+and MCP. The OpenAI and Anthropic clients remove the Headers on a redirect to another origin. The
+Ollama client does not follow a redirect when the integration has Headers. The Anthropic client needs
+langchain-anthropic 1.7.13 or later (Python 3.11) for this. With an older version, the build stops.
+
+### A hand-written Authorization header
+
+The chat model sends the token of the Secrets Group as its credential. An `Authorization` header in
+Headers changes that:
+
+| Provider type | Effect of `Authorization` in Headers |
+|---|---|
+| `openai`, `openai_compatible`, `anthropic` | It replaces the header that the client makes from the token. |
+| `ollama` | It is the only credential. The Ollama chat model does not send the token. |
+
+The client sets some header names itself, for example `Content-Type`, `User-Agent`, `Host`, and
+`anthropic-version`. A name in Headers replaces the value of the client. Do not
+set these names unless the provider tells you to. On Ollama, `Content-Type`, `Accept`, and
+`User-Agent` in Headers have no effect, because the Ollama client sets them last.
