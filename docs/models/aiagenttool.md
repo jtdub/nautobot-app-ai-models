@@ -8,10 +8,10 @@ none, and a row that names more than one.
 
 ## The overrides are the point
 
-CAUTION: The name of a tool and its description decide whether the model calls it at all, and the
-failure when they read badly is silence rather than an error. An operator has to be able to correct
-that here, on the binding, without editing the MCP server that advertised the tool or the code that
-registered it.
+CAUTION: The name of a tool and its description decide whether the model calls it at all. When they
+read badly, the result is silence and no error. An operator has to be able to correct that here, on
+the binding. The MCP server that advertised the tool and the code that registered it stay as they
+are.
 
 Leave both empty and the binding uses the name and the description of the tool itself.
 
@@ -33,8 +33,8 @@ which resource it meant.
 
 ## Values the model actually reads
 
-These are computed from the binding and its target. They are read-only, and the REST API returns
-them.
+The app computes these from the binding and its target. They are read-only, and the REST API
+returns them.
 
 | Value | How it resolves |
 | --- | --- |
@@ -45,8 +45,8 @@ them.
 | `is_approved` | Whether an [AI Tool Approval](aitoolapproval.md) still answers for this digest. |
 | `mcp_kind` | `tool`, `prompt`, or `resource` for an MCP target, `null` for an AI tool. A consuming app reads it to pick the MCP call. |
 
-The gate of a consuming app reads the last two. Because they resolve through the binding, no tool
-source can arrive without answering them.
+The gate of a consuming app reads the last two. Because they resolve through the binding, each tool
+source must answer them.
 
 ## Approval
 
