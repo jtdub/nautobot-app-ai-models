@@ -9,6 +9,28 @@ This document describes all new features and changes in the release. The format 
 
 <!-- towncrier release notes start -->
 
+## [v1.3.1 (2026-12-03)](https://github.com/jtdub/nautobot-app-ai-models/releases/tag/v1.3.1)
+
+### Added
+
+- [#24](https://github.com/jtdub/nautobot-app-ai-models/issues/24) - Added the External Integration Headers to each chat model that an agent uses, so a provider such as OpenCode Go gets its required header.
+
+### Changed
+
+- [#24](https://github.com/jtdub/nautobot-app-ai-models/issues/24) - Changed each agent chat call to also send the Headers that an External Integration already has for model discovery.
+
+### Dependencies
+
+- [#24](https://github.com/jtdub/nautobot-app-ai-models/issues/24) - Changed the `agents` and `all` extras to require the `anthropic` package 2.0 or later, below 3.0.
+
+### Documentation
+
+- [#28](https://github.com/jtdub/nautobot-app-ai-models/issues/28) - Changed the user guide, the model pages, the administrator and developer guides, and the README to plainer text that describes the same features.
+
+### Housekeeping
+
+- [#26](https://github.com/jtdub/nautobot-app-ai-models/issues/26) - Fixed the AI Tool API update test, so it passes against Nautobot releases that skip unchanged saves in the change log.
+
 ## [v1.3.0 (2026-11-29)](https://github.com/jtdub/nautobot-app-ai-models/releases/tag/v1.3.0)
 
 ### Added
